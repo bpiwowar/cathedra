@@ -28,6 +28,7 @@ from pathlib import Path
 from aiohttp import web
 from watchfiles import awatch
 
+from . import sync
 from .build import DeckBuild, warn
 from .paths import DOCS, TYPST, Course
 
@@ -35,8 +36,14 @@ IGNORED_DIRS = {".git", "node_modules", ".cache", "out", "dist", "__pycache__", 
 
 
 class DevServer:
-    def __init__(self, course: Course, deck: Path, out: Path):
+    def __init__(
+        self, course: Course, deck: Path, out: Path, zotero_bib: str | None = None
+    ):
         self.course = course
+        # with the local Zotero: the .bib the references cited since start
+        # are fetched into, on each change of the sources (`make serve`, ZOTERO)
+        self.zotero_bib = zotero_bib
+        self.not_in_zotero: set[str] = set()
         self.deck = DeckBuild(course, deck, out, dev=True, serve=True)
         self.boot = str(uuid.uuid4())
         self.clients: set[asyncio.Queue] = set()
@@ -174,6 +181,18 @@ class DevServer:
                 p.is_relative_to(DOCS.resolve()) or p.suffix == ".md" for p in paths
             ) or any(p.suffix == ".typ" and p.is_relative_to(engine) for p in paths):
                 await asyncio.to_thread(self.deck.write_docs)
+            if self.zotero_bib and any(
+                p.suffix == ".typ" and p.is_relative_to(self.course.src) for p in paths
+            ):
+                try:
+                    await asyncio.to_thread(
+                        sync.fetch_new,
+                        self.zotero_bib,
+                        self.course.src,
+                        self.not_in_zotero,
+                    )
+                except Exception as e:  # keep serving
+                    warn(f"references: {e!r}")
             if any(p.suffix == ".typ" or p in deps for p in paths):
                 await self.rebuild()
 
@@ -212,8 +231,13 @@ async def _serve(server: DevServer, port: int | None, socket: str | None) -> Non
 
 
 def serve(
-    course: Course, deck: Path, out: Path, port: int = 8000, socket: str | None = None
+    course: Course,
+    deck: Path,
+    out: Path,
+    port: int = 8000,
+    socket: str | None = None,
+    zotero_bib: str | None = None,
 ) -> None:
-    server = DevServer(course, deck, out)
+    server = DevServer(course, deck, out, zotero_bib)
     server.deck.build_all()
     asyncio.run(_serve(server, port, socket))

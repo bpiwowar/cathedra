@@ -253,6 +253,44 @@ def test_fetch_refuses_a_taken_key(tmp_path, monkeypatch):
     assert (tmp_path / "main.bib").read_text() == BIB
 
 
+def test_fetch_new_while_editing(tmp_path, monkeypatch):
+    # the dev server, on each change: a new reference is fetched (and the
+    # links refreshed), one not in Zotero is looked up and reported once
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "main.bib").write_text(BIB)
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "a.typ").write_text('#reference("10.9999/missing")')
+    asked: list[str] = []
+
+    def find(i, canonical, written=None):
+        asked.append(i)
+        return "user:42/EEEE5555" if i == "url:example.org/z" else None
+
+    monkeypatch.setattr(zotero, "available", lambda: True)
+    monkeypatch.setattr(zotero, "find", find)
+    monkeypatch.setattr(zotero, "find_title", lambda *a: None)
+    monkeypatch.setattr(zotero, "select_url", lambda ref: "zotero://x")
+    monkeypatch.setattr(
+        zotero,
+        "biblatex",
+        lambda ref: (
+            "@misc{roeFourth2025,\n\ttitle = {A Fourth},\n"
+            "\turl = {https://example.org/z},\n}"
+        ),
+    )
+    missing: set[str] = set()
+    assert sync.fetch_new("main.bib", src, missing) == 0
+    assert missing == {"10.9999/missing"}
+    assert sync.fetch_new("main.bib", src, missing) == 0
+    assert asked == ["doi:10.9999/missing"]  # not looked up again
+    (src / "a.typ").write_text('#reference("10.9999/missing", "https://example.org/z")')
+    assert sync.fetch_new("main.bib", src, missing) == 1
+    assert "@misc{roeFourth2025," in (tmp_path / "main.bib").read_text()
+    links = json.loads((tmp_path / "lib/refs-links.json").read_text())
+    assert "roeFourth2025" in links
+
+
 def test_links_without_zotero(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     (tmp_path / "main.bib").write_text(BIB)

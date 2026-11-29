@@ -223,6 +223,9 @@ setup:
 # With ZOTERO, on every run (the sources may cite a new DOI / URL): cheap
 # when nothing is missing (lib/zotero.json caches the lookups)
 SYNC_FLAGS = $(if $(filter 1 yes true,$(ZOTERO)),--zotero --src=$(SRC))
+# With ZOTERO, the dev servers (`make serve`, and those `serve-course` /
+# `serve-dev` start) fetch the references cited while editing, as they come
+export CATHEDRA_ZOTERO_BIB := $(if $(filter 1 yes true,$(ZOTERO)),$(BIB))
 lib/refs-links.json: $(BIB) $(if $(filter 1 yes true,$(ZOTERO)),ALWAYS)
 	$(TS) sync $(SYNC_FLAGS) $(BIB)
 

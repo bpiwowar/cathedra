@@ -211,13 +211,21 @@ def serve(
     socket: Annotated[
         Optional[str], typer.Option(help="serve on this Unix socket instead")
     ] = None,
+    zotero_bib: Annotated[
+        Optional[str],
+        typer.Option(
+            envvar="CATHEDRA_ZOTERO_BIB",
+            help="fetch the references cited while editing from the local "
+            "Zotero into this .bib (on each change of the sources)",
+        ),
+    ] = None,
 ) -> None:
     """Dev server of a deck: live reload, H help, E edit…"""
     from .serve import serve as run
 
     c = course()
     f = c.resolve_deck(deck) if deck else decks_of(c, None)[0]
-    run(c, f, out, port=port, socket=socket)
+    run(c, f, out, port=port, socket=socket, zotero_bib=zotero_bib)
 
 
 @app.command(rich_help_panel=BUILD)

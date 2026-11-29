@@ -261,10 +261,13 @@ def cited(src: pathlib.Path) -> list[dict]:
     return list(out.values())
 
 
-def fetch(bib: str, src: pathlib.Path, items: dict) -> int:
+def fetch(
+    bib: str, src: pathlib.Path, items: dict, missing: set[str] | None = None
+) -> int:
     """Append the cited references missing from the .bib, from Zotero: by
     identifier, else by title (the text of the reference). Returns the
-    number appended."""
+    number appended. `missing`: the references already looked up in vain
+    (not looked up again, not reported again), updated."""
     path = pathlib.Path(bib)
     text = path.read_text()
     known = {i for _, c in entries(text) for i in entry_ids(c)}
@@ -281,12 +284,16 @@ def fetch(bib: str, src: pathlib.Path, items: dict) -> int:
         ):
             continue
         written = r["raw"] or r["text"] or f"<{r['key']}>"
+        if missing is not None and written in missing:
+            continue
         ref = zotero.find(r["ident"], canonical, r["raw"]) if r["ident"] else None
         if not ref and title:
             ref = zotero.find_title(title, year, norm_title)
         entry = zotero.biblatex(ref) if ref else None
         if not entry:
             print(f"reference not in Zotero: {written}", file=sys.stderr)
+            if missing is not None:
+                missing.add(written)
             continue
         key = re.match(r"@\w+\{([^,\s]+),", entry).group(1)
         if key in keys:
@@ -323,6 +330,21 @@ def link_items(text: str, items: dict, refresh: bool) -> None:
             ),
             None,
         ) or zotero.find_title(*title_part(label(chunk)), norm_title)
+
+
+def fetch_new(bib: str, src: pathlib.Path, missing: set[str]) -> int:
+    """For the dev server, on a change of the sources: the references cited
+    since and missing from the .bib, fetched from the local Zotero (if
+    running), and lib/refs-links.json refreshed when any was added. Returns
+    the number added; `missing` as in `fetch`."""
+    if not zotero.available():
+        return 0
+    items = load_cache()
+    added = fetch(bib, src, items, missing)
+    if added:
+        save_cache(items)
+        main(bib, use_zotero=True)
+    return added
 
 
 # ---------------------------------------------------------------- annotate

@@ -68,6 +68,12 @@ bibliography:
 - not in Zotero (or Zotero not running): a warning, and the slide shows the
   link until the paper is there.
 
+While you edit, the dev servers (`make serve`, and the decks of `make
+serve-course` / `serve-dev`) do the same on every save of a source: a
+reference you just cited is fetched from Zotero and the slide shows it at the
+next rebuild. One not in Zotero is reported once per server run; add it to
+Zotero and restart the server (or run `make`) to fetch it.
+
 A paper whose key (Zotero's) is already taken by another entry is not added:
 cite that entry, or fix the key in Zotero. Zotero 7 must let other apps talk
 to it: Settings → Advanced → "Allow other applications on this computer to
