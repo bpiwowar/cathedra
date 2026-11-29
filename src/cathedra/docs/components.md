@@ -57,6 +57,24 @@ per column, side by side.
   `horizon`, `bottom`, `center + horizon`…
 - `gutter`: the space between columns.
 
+## Centring
+
+Plain Typst: `#align(center, …)` centres any block on its line — a table, a
+frame, an image, text:
+
+```typst
+#align(center, table(columns: 2, [Model], [Params], [GPT-2], [1.5B]))
+#align(center)[One line of text]
+#align(center, block(width: 60%, definition[A narrower, centred frame]))
+#align(center, block(width: 60%, align(left, definition[…])))  // text kept left
+```
+
+- A frame (`#definition`, `#example`…) takes the full width: give it a
+  narrower `block(width: …)` to centre. `align` also centres the text inside;
+  an inner `align(left, …)` keeps it on the left.
+- `#set align(center)` centres everything after it, to the end of the slide.
+- Images: `#img(…, center: true)`, `#boxed(center: true)[…]`.
+
 ## Sidebar slides
 
 A grey column on the left with the slide title and what goes with it (a

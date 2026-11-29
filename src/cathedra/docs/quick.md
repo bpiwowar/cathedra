@@ -41,6 +41,7 @@ More: [steps](authoring.md#steps).
 #hand[A take-home remark]
 #codeframe(title: [BM25])[```py …```]
 #subhead[A heading inside a slide]
+#align(center, table(…))              // centre any block (a frame: in a block(width: 60%))
 ```
 
 Kinds: `definition`, `observation`, `alert`, `idea`, `remark`, `goal`,
