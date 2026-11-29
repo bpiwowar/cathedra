@@ -33,10 +33,12 @@ from __future__ import annotations
 
 import contextlib
 import fcntl
+import hashlib
 import json
 import pathlib
 import re
 import sys
+import tempfile
 
 from . import zotero
 
@@ -267,8 +269,9 @@ def cited(src: pathlib.Path) -> list[dict]:
 def _locked(bib: str):
     """One fetch at a time on the .bib (the dev servers fetch on each save,
     `make` too): the second reads the .bib once the first has appended."""
-    lock = pathlib.Path.cwd() / "lib" / (pathlib.Path(bib).name + ".lock")
-    lock.parent.mkdir(exist_ok=True)
+    # in the temp directory: nothing for the course to ignore
+    h = hashlib.sha1(str(pathlib.Path(bib).resolve()).encode()).hexdigest()[:16]
+    lock = pathlib.Path(tempfile.gettempdir()) / f"cathedra-bib-{h}.lock"
     with lock.open("w") as f:
         fcntl.flock(f, fcntl.LOCK_EX)
         try:
