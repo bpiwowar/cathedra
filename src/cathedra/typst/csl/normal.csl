@@ -122,11 +122,19 @@
         <else-if type="webpage">
           <choose>
             <if variable="author">
-              <!-- a preprint: its title, then where (arXiv: Typst gives
-                   the biblatex `publisher`, not the `number`) -->
+              <!-- a preprint: its title, then its number (Zotero's
+                   `number = {arXiv:2305.15425}`, which Typst gives the
+                   style as `issue`), else where (the publisher) -->
               <group delimiter=". ">
                 <text variable="title"/>
-                <text variable="publisher" font-style="italic"/>
+                <choose>
+                  <if variable="issue">
+                    <text variable="issue" font-style="italic"/>
+                  </if>
+                  <else>
+                    <text variable="publisher" font-style="italic"/>
+                  </else>
+                </choose>
               </group>
             </if>
             <else>
