@@ -464,6 +464,8 @@
 /// A take-home remark, behind a pointing hand. -> content
 #let hand(body) = block(above: 0.6em, below: 0.6em, grid(
   columns: (auto, 1fr),
+  // the icon on the first line, also where the alignment is `horizon`
+  align: start + top,
   column-gutter: 0.4em,
   text(fill: accent, fa(icons.hand.at(0), solid: icons.hand.at(1))), body,
 ))
@@ -1192,14 +1194,16 @@
 
 /// A content box drawn over the middle of the slide, usually in a step:
 /// `#frag(3)[#focus[…]]`. The slide behind is veiled in white (`alpha`: its
-/// opacity, 0 = no veil, 1 = hidden).
+/// opacity, 0 = no veil, 1 = hidden). The box is centred, its content is
+/// not (`#align(center, …)` in it for that).
 #let focus(width: 70%, alpha: 0.85, body) = place(center + horizon, float: false, {
   // larger than any page, centred on the box: covers the whole slide
   if alpha > 0 {
     place(center + horizon, rect(width: 200cm, height: 200cm, stroke: none,
       fill: white.transparentize(100% - alpha * 100%)))
   }
-  block(width: width, fill: white, stroke: 1pt + luma(140), inset: 0.6em, body)
+  // `place`'s alignment (centre, horizon) would align the content too
+  block(width: width, fill: white, stroke: 1pt + luma(140), inset: 0.6em, align(start + top, body))
 })
 
 /// One of the blocks' icons, by name (a key of `icons`).
