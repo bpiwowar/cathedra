@@ -94,6 +94,25 @@ def test_errors_and_warnings(tmp_path):
     (err,) = comp.errors
     assert err.message == "unknown variable: foo"
     assert "doc.typ:2:1" in err.text and "^^^" in err.text
+    (loc,) = err.locations
+    assert (loc.path, loc.line, loc.column) == ((tmp_path / "doc.typ").resolve(), 2, 2)
+
+
+def test_error_locations_with_trace(tmp_path):
+    # an error in an imported function: its place, then the call's
+    (tmp_path / "lib.typ").write_text('#let f(x) = {\n  x + "a"\n}\n')
+    comp = plain(tmp_path, '#import "lib.typ": f\n\n  #f(1)\n')
+    (err,) = comp.errors
+    first, *trace = err.locations
+    assert (first.path.name, first.line, first.column, first.note) == (
+        "lib.typ",
+        2,
+        3,
+        "",
+    )
+    assert [(t.path.name, t.line, t.column) for t in trace] == [("doc.typ", 3, 4)]
+    assert "`f`" in trace[0].note
+    assert err.json()["locations"][0]["path"] == str(first.path)
 
 
 def test_incremental(tmp_path):

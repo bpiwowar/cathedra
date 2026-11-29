@@ -90,3 +90,14 @@
 /* Picker (Z, O, details): actions on a row */
 .picker-action { flex: none; font: 12px system-ui, sans-serif; border: 1px solid #ccd; background: #f6f6fa;
   border-radius: 5px; padding: 0 7px; cursor: pointer; }
+
+/* Typst errors (a click on the error box) */
+.typst-errors-panel { width: min(900px, calc(100vw - 32px)); }
+.typst-error { padding: 8px 14px 4px; border-bottom: 1px solid #eee; }
+.typst-error-message { font-weight: 600; color: #b00; }
+.typst-error-where { font: 13px ui-monospace, monospace; margin-top: 2px; }
+.typst-error-where a { color: #2a76dd; }
+.typst-error-note { color: #777; font-family: system-ui, sans-serif; }
+.typst-error-hint { font-size: 13px; color: #555; margin-top: 2px; }
+.typst-error pre { margin: 6px 0; padding: 8px 10px; background: #f6f6fa; border: 1px solid #e4e4ee;
+  border-radius: 6px; overflow: auto; font: 12px/1.4 ui-monospace, monospace; }

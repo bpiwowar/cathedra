@@ -21,7 +21,7 @@ released while compiling, so decks compile in parallel in threads.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from . import _native
@@ -31,10 +31,34 @@ TYPST_VERSION = _native.typst_version()
 
 
 @dataclass
+class Location:
+    name: str  # as printed: relative to the working directory, or @preview/…
+    path: Path | None  # on disk (a package's: in its cache)
+    line: int  # from 1
+    column: int  # from 1
+    note: str = ""  # "" for the diagnostic itself, else its trace point
+
+    def json(self) -> dict:
+        return {**asdict(self), "path": str(self.path) if self.path else None}
+
+
+@dataclass
 class Diagnostic:
     severity: str  # "error" | "warning"
     message: str
     text: str  # as the typst CLI prints it
+    hints: list[str] = field(default_factory=list)
+    # where: the diagnostic's span, then its trace (the calls leading to it)
+    locations: list[Location] = field(default_factory=list)
+
+    def json(self) -> dict:
+        """For the viewer (serve.py `errors` event)."""
+        return {
+            "message": self.message,
+            "text": self.text,
+            "hints": self.hints,
+            "locations": [loc.json() for loc in self.locations],
+        }
 
 
 @dataclass
@@ -134,7 +158,16 @@ class DeckCompiler:
     def compile(self) -> Compilation:
         r = self._compiler.compile()
         diags = [
-            Diagnostic(d.severity, _clean(d.message), _clean(d.text))
+            Diagnostic(
+                d.severity,
+                _clean(d.message),
+                _clean(d.text),
+                [_clean(h) for h in d.hints],
+                [
+                    Location(n, Path(p) if p else None, line, col, note)
+                    for n, p, line, col, note in d.locations
+                ],
+            )
             for d in r.diagnostics
         ]
         return Compilation(diags, [Path(p) for p in r.dependencies], r.document)

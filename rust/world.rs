@@ -98,6 +98,11 @@ impl SlidesWorld {
         self.now.reset();
     }
 
+    /// A file's path on disk (a package's: in its cache).
+    pub fn path(&self, id: FileId) -> Option<PathBuf> {
+        self.files.loader().resolve(id).ok()
+    }
+
     /// The files the last compilation read.
     pub fn dependencies(&mut self) -> Vec<PathBuf> {
         let (loader, deps) = self.files.dependencies();

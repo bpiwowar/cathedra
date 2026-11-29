@@ -108,6 +108,10 @@ const en: Table = {
   "dev.reconnected": "Reconnected to the deck server",
   "dev.restarted": "The deck server restarted: reloading",
   "dev.errors": "Typst: {n} error(s)",
+  "dev.errorsShow": "show",
+  "dev.errorsClick": "Click: the errors in full, with links to VS Code",
+  "dev.errorsOpen": "Open in VS Code",
+  "dev.errorsHelp": "Click a place to open it in VS Code · ⏎ the first one · Esc close",
   "dev.fixed": "Typst: compiles again",
   "dev.overflows": "{n} slide(s) overflow (O)",
 };
@@ -200,6 +204,10 @@ const fr: Table = {
   "dev.reconnected": "Reconnecté au serveur",
   "dev.restarted": "Le serveur a redémarré : rechargement",
   "dev.errors": "Typst : {n} erreur(s)",
+  "dev.errorsShow": "voir",
+  "dev.errorsClick": "Clic : les erreurs en détail, avec liens vers VS Code",
+  "dev.errorsOpen": "Ouvrir dans VS Code",
+  "dev.errorsHelp": "Un clic sur un emplacement l'ouvre dans VS Code · ⏎ le premier · Échap fermer",
   "dev.fixed": "Typst : compile à nouveau",
   "dev.overflows": "{n} diapositive(s) débordent (O)",
 };

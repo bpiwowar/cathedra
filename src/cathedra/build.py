@@ -95,7 +95,7 @@ STYLE = """
     #flash.on { opacity: 1; }
     #typst-errors { position: fixed; inset: auto 0 0 0; z-index: 1000; max-height: 45vh;
       overflow: auto; margin: 0; padding: 12px 16px; background: #2b0b0b; color: #ffd7d7;
-      font: 13px/1.4 ui-monospace, monospace; white-space: pre-wrap; }
+      font: 13px/1.4 ui-monospace, monospace; white-space: pre-wrap; cursor: pointer; }
     #typst-errors:empty { display: none; }
     /* around the slide (letterboxing); a course's web.css can change it */
     html, body, .reveal-viewport { background: var(--backdrop, #000); }
@@ -174,7 +174,7 @@ class PageWriter:
 @dataclass
 class BuildResult:
     ok: bool
-    errors: list[str] = field(default_factory=list)
+    errors: list[dict] = field(default_factory=list)  # Diagnostic.json()
     changed: list[int] = field(default_factory=list)
     skeleton: bool = False
     layout: bool = False
@@ -232,7 +232,7 @@ class DeckBuild:
         for d in comp.diagnostics:
             (warn if d.severity == "error" else warn)(d.text)
         if not comp.ok:
-            return BuildResult(False, errors=[d.text for d in comp.errors])
+            return BuildResult(False, errors=[d.json() for d in comp.errors])
 
         pages = comp.pages()
         hashes = [h for h, _ in pages.pages]

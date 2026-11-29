@@ -87,7 +87,10 @@ click goes to the slide. The *In the deck* checkboxes leave a slide type out
 `make serve` keeps the Typst compiler warm: saving a `.typ` file recompiles
 in about 100 ms and the browser re-renders only the pages that changed. The
 position in the deck, widget states and chalkboard drawings survive. Errors
-show in the browser. A small spinning circle at the top left shows while the
+show at the bottom, one line each; a click on them (or *show* on their
+notice) opens them in full: the message, the source excerpt, the hints, and
+the place in the file then the calls leading to it, each a link that opens
+VS Code at that line (Enter: the first one). A small spinning circle at the top left shows while the
 deck recompiles.
 
 Changes to cathedra itself rebuild the deck too (its Typst files) and

@@ -358,14 +358,22 @@ let hadErrors = false;
 let disconnected = false;
 let shownLost = false;
 /** The dev server's events, for toasts (main.tsx). */
-export function devEvent(e: { type: "errors"; n: number } | { type: "outline" } | { type: "disconnected" } | { type: "connected" }) {
+export function devEvent(e: { type: "errors"; errors: TypstError[] } | { type: "outline" } | { type: "disconnected" } | { type: "connected" }) {
   if (e.type === "errors") {
-    if (e.n) toast(t("dev.errors", { n: e.n }), { kind: "error", id: "errors", ms: 4000 });
+    const n = e.errors.length;
+    lastErrors = e.errors;
+    if (n) toast(t("dev.errors", { n }), { kind: "error", id: "errors", ms: 4000, action: { label: t("dev.errorsShow"), run: showErrors } });
     else if (hadErrors) {
       closeToast("errors");
       toast(t("dev.fixed"), { kind: "success", id: "errors" });
     }
-    hadErrors = e.n > 0;
+    hadErrors = n > 0;
+    // the dialog follows the rebuilds (closed once it compiles)
+    if (errorsOpen && n) showErrors();
+    else if (errorsOpen) {
+      errorsOpen = false;
+      ctx.closePanel();
+    }
   } else if (e.type === "outline") {
     overflowToast();
     markOverflows();
@@ -383,4 +391,85 @@ export function devEvent(e: { type: "errors"; n: number } | { type: "outline" } 
     if (shownLost) toast(t("dev.reconnected"), { kind: "success", id: "server" });
     shownLost = false;
   }
+}
+
+// ------------------------------------------------- dev server: Typst errors
+/** A Typst error, as the dev server sends it (engine.py Diagnostic.json). */
+export type TypstError = {
+  message: string;
+  text: string; // as the typst CLI prints it: location, source excerpt, hints
+  hints: string[];
+  // the error's place, then the calls leading to it (note: "while calling `f`")
+  locations: { name: string; path: string | null; line: number; column: number; note: string }[];
+};
+type Loc = TypstError["locations"][number];
+
+let lastErrors: TypstError[] = [];
+let errorsOpen = false;
+export const errorWhere = (l: Loc) => `${l.name}:${l.line}:${l.column}`;
+const vscodeUrl = (l: Loc) => `vscode://file${l.path!.startsWith("/") ? "" : "/"}${l.path}:${l.line}:${l.column}`;
+
+/** The Typst errors in a dialog (a click on the error box or the toast). */
+export function showErrors() {
+  if (!ctx || !lastErrors.length) return;
+  errorsOpen = true;
+  const close = () => {
+    errorsOpen = false;
+    ctx.closePanel();
+  };
+  ctx.openPanel(<ErrorsPanel errors={lastErrors} onClose={close} />);
+}
+
+function ErrorsPanel(props: { errors: TypstError[]; onClose: () => void }) {
+  const ref = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => ref.current?.focus(), []);
+  const first = props.errors.flatMap((e) => e.locations).find((l) => l.path);
+  const onKey = (e: React.KeyboardEvent) => {
+    if (e.key === "Escape") props.onClose();
+    else if (e.key === "Enter" && first) ctx.openApp(vscodeUrl(first));
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  const where = (l: Loc) =>
+    l.path ? (
+      <a href={vscodeUrl(l)} title={t("dev.errorsOpen")}>
+        {errorWhere(l)}
+      </a>
+    ) : (
+      errorWhere(l)
+    );
+  return (
+    <div className="sb-overlay" tabIndex={-1} ref={ref} onKeyDown={onKey} onClick={(e) => e.target === e.currentTarget && props.onClose()}>
+      <div className="sb-panel typst-errors-panel">
+        <div className="sb-header">
+          <strong>{t("dev.errors", { n: props.errors.length })}</strong>
+          <span className="sb-spacer" />
+          <button onClick={props.onClose} title={t("close")}>
+            ✕
+          </button>
+        </div>
+        <div className="sb-list">
+          {props.errors.map((e, i) => (
+            <div key={i} className="typst-error">
+              <div className="typst-error-message">{e.message}</div>
+              {e.locations.map((l, j) => (
+                <div key={j} className="typst-error-where">
+                  {l.note && <span className="typst-error-note">{l.note} — </span>}
+                  {where(l)}
+                </div>
+              ))}
+              {e.hints.map((h, j) => (
+                <div key={j} className="typst-error-hint">
+                  hint: {h}
+                </div>
+              ))}
+              <pre>{e.text}</pre>
+            </div>
+          ))}
+        </div>
+        <div className="sb-help">{t("dev.errorsHelp")}</div>
+      </div>
+    </div>
+  );
 }

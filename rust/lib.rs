@@ -28,8 +28,9 @@ use typst::engine::Sink;
 use typst::foundations::{Context, IntoValue, LocatableSelector, Scope};
 use typst::introspection::{EmptyIntrospector, Introspector};
 use typst::routines::SpanMode;
-use typst::syntax::{Span, SyntaxMode};
+use typst::syntax::{DiagSpan, DiagSpanKind, Span, SyntaxMode};
 use typst::World;
+use typst_kit::diagnostics::DiagnosticWorld;
 use typst_layout::PagedDocument;
 
 use world::SlidesWorld;
@@ -38,14 +39,37 @@ fn err(e: impl std::fmt::Display) -> PyErr {
     PyRuntimeError::new_err(e.to_string())
 }
 
-/// A diagnostic: severity ("error" | "warning"), message, and the text the
-/// typst CLI prints for it (location, source excerpt, hints).
+/// A place in a file: (name as printed, path on disk, line, column (both
+/// from 1, as editors count; the typst CLI prints columns from 0), note: ""
+/// for the diagnostic itself, else its trace point).
+type Location = (String, Option<PathBuf>, usize, usize, String);
+
+/// A diagnostic: severity ("error" | "warning"), message, the text the
+/// typst CLI prints for it (location, source excerpt, hints), its generic
+/// hints and its locations (the viewer's links to the editor).
 #[pyclass(frozen, get_all, module = "cathedra._native")]
 #[derive(Clone)]
 struct Diagnostic {
     severity: String,
     message: String,
     text: String,
+    hints: Vec<String>,
+    locations: Vec<Location>,
+}
+
+fn location(world: &SlidesWorld, span: DiagSpan, note: String) -> Option<Location> {
+    let (id, start, lines) = match span.get() {
+        DiagSpanKind::Detached => return None,
+        DiagSpanKind::Number { id, num, sub_range } => {
+            let source = world.source(id).ok()?;
+            let start = source.range(num, sub_range)?.start;
+            (id, start, source.lines().clone())
+        }
+        // in a data file (bibliography, YAML…)
+        DiagSpanKind::Range { id, range } => (id, range.start, world.file(id).ok()?.lines().ok()?),
+    };
+    let (line, column) = lines.byte_to_line_column(start)?;
+    Some((world.name(id), world.path(id), line + 1, column + 1, note))
 }
 
 #[pymethods]
@@ -77,6 +101,20 @@ fn diagnostics(world: &SlidesWorld, diags: &[SourceDiagnostic]) -> Vec<Diagnosti
                 .to_owned(),
                 message: d.message.to_string(),
                 text: text.trim_end().to_owned(),
+                hints: d
+                    .hints
+                    .iter()
+                    .filter(|h| h.span.is_detached())
+                    .map(|h| h.v.to_string())
+                    .collect(),
+                locations: location(world, d.span, String::new())
+                    .into_iter()
+                    .chain(
+                        d.trace
+                            .iter()
+                            .filter_map(|p| location(world, p.span.into(), p.v.to_string())),
+                    )
+                    .collect(),
             }
         })
         .collect()

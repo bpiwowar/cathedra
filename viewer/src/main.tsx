@@ -11,7 +11,7 @@ import "./structure-browser.css";
 import { Help, loadDocs } from "./Help";
 import { openAnnotEditor } from "./AnnotEditor";
 import { initMorph, morphUpdate } from "./morph";
-import { devEvent, editWork, initExtras } from "./extras";
+import { devEvent, editWork, errorWhere, initExtras, showErrors, TypstError } from "./extras";
 import { t } from "./i18n";
 import { building, showLoading } from "./toasts";
 import { SvgObject } from "./engine-widgets";
@@ -343,7 +343,7 @@ initExtras({
 type DevMsg =
   | { type: "update"; version: number; changed: number[]; skeleton: boolean; layout: Layout | null; outline: Outline | null }
   | { type: "goto"; g: number }
-  | { type: "errors"; errors: string[] }
+  | { type: "errors"; errors: TypstError[] }
   | { type: "reload" }
   | { type: "building" }
   | { type: "built" } // after the build's errors / update, if any
@@ -400,7 +400,10 @@ async function applyUpdate(msg: Extract<DevMsg, { type: "update" }>) {
 }
 
 if (document.body.dataset.dev === "true") {
+  // one line per error; a click shows them in full (extras.tsx)
   const errorBox = document.getElementById("typst-errors")!;
+  errorBox.title = t("dev.errorsClick");
+  errorBox.onclick = showErrors;
   let queue = Promise.resolve();
   // relative: the deck may be served under a path (slide-app's dev server
   // forwards /<id>/ to this one)
@@ -419,8 +422,10 @@ if (document.body.dataset.dev === "true") {
     // queued: hidden once the update before it is shown
     else if (msg.type === "built") queue = queue.then(() => building(false));
     else if (msg.type === "errors") {
-      errorBox.textContent = msg.errors.join("\n\n");
-      devEvent({ type: "errors", n: msg.errors.length });
+      errorBox.textContent = msg.errors
+        .map((e) => (e.locations[0] ? `${errorWhere(e.locations[0])}: ` : "") + `error: ${e.message}`)
+        .join("\n");
+      devEvent({ type: "errors", errors: msg.errors });
     }
     else if (msg.type === "goto") goTo(msg.g);
     else queue = queue.then(() => applyUpdate(msg)).catch((err) => console.error(err));
