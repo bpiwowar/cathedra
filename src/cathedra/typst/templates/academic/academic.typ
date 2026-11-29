@@ -196,6 +196,8 @@
     set figure(numbering: none, gap: 0.4em)
     show figure.caption: set text(size: 0.75em)
     show: annot-rules
+    // a frame with a #pause, in a #frag: an error (lib/slides.typ)
+    show: frame-rules
     // the course data, before the first slide
     course-setup(..data)
     show: touying-slides.with(

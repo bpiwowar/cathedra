@@ -321,6 +321,19 @@
 /// marks from Touying: `step-marks(body)` puts the mark of its last step
 /// where Touying sees it (`{ step-marks(body); layout(_ => … body …) }`).
 #let step-marks(..bodies) = step-mark(_last-step(bodies.pos()))
+// Whether `c` holds a `#pause` / `#meanwhile` / `#jump` (at any depth, in a
+// `block-frame` too): Touying has to walk it.
+#let _has-jump(c) = {
+  if type(c) == array { return c.any(_has-jump) }
+  if type(c) != content { return false }
+  if c.func() == metadata {
+    let v = c.value
+    if type(v) != dictionary { return false }
+    if v.at("cathedra-frame", default: false) { return _has-jump(v.args.pos()) }
+    return v.at("kind", default: none) == "touying-jump/pause/meanwhile"
+  }
+  c.fields().values().any(_has-jump)
+}
 
 // ------------------------------------------------------------------ blocks
 /// A titled block: a rounded frame in the accent colour, the title (icon +
@@ -353,35 +366,64 @@
     if icon != none and icon-right { h(0.3em) + icon }
   }
   let has-label = icon != none or title != none
-  // the steps inside, seen by Touying (the body is laid out in a `layout`)
+  // the steps of the step functions (`#frag`…) in it, seen by Touying
   step-marks(title, body)
-  // the label sits on the top border: reserve half its height above the frame
-  // (also when the block opens a grid cell, where `above` does not apply)
-  block(width: 100%, above: 0.8em, below: 0.8em, breakable: false, inset: (top: if has-label { 0.6em } else { 0pt }), layout(size => {
-    let fits = not has-label or measure(label).width < size.width - 1.5em.to-absolute()
-    block(
-      width: 100%,
-      stroke: 1.5pt + color,
-      radius: 7pt,
-      inset: (x: 0.6em, top: if has-label and fits { 0.9em } else { 0.5em }, bottom: 0.5em),
-      {
-        // a label too long for the border goes on the first line instead
-        if has-label and not fits {
-          block(below: 0.4em, {
-            if icon != none { icon + h(0.3em) }
-            if title != none { text(weight: "bold", fill: color, title) }
-          })
-        }
-        body
-      },
-    )
-    if has-label and fits {
-      // centred on the border, whatever the title's size: (cap height) / 2,
-      // minus half the stroke
-      place(top + left, dx: 0.5em, dy: -measure(label).height / 2 - 0.75pt,
-        box(fill: white, inset: (x: 0.25em), label))
+  // With a `#pause` in the body, a Touying wrapper (`touying-fn-wrapper-raw`):
+  // Touying parses the body as slide content (the `#pause`) before the frame
+  // lays it out in a `layout`. Without Touying's label: a frame Touying does
+  // not reach (in a `#frag`, a `context`…) stops the compilation through
+  // `frame-rules`, with a clearer message than Touying's. Otherwise the frame
+  // is drawn at once, and Touying hides it as a whole after a `#pause` (in
+  // the wrapper, it would hide the body's parts around the `#frag`s in it,
+  // not the frame).
+  let frame(self: none, body) = {
+    // the label sits on the top border: reserve half its height above the
+    // frame (also when the block opens a grid cell, where `above` does not apply)
+    block(width: 100%, above: 0.8em, below: 0.8em, breakable: false, inset: (top: if has-label { 0.6em } else { 0pt }), layout(size => {
+      let fits = not has-label or measure(label).width < size.width - 1.5em.to-absolute()
+      block(
+        width: 100%,
+        stroke: 1.5pt + color,
+        radius: 7pt,
+        inset: (x: 0.6em, top: if has-label and fits { 0.9em } else { 0.5em }, bottom: 0.5em),
+        {
+          // a label too long for the border goes on the first line instead
+          if has-label and not fits {
+            block(below: 0.4em, {
+              if icon != none { icon + h(0.3em) }
+              if title != none { text(weight: "bold", fill: color, title) }
+            })
+          }
+          body
+        },
+      )
+      if has-label and fits {
+        // centred on the border, whatever the title's size: (cap height) / 2,
+        // minus half the stroke
+        place(top + left, dx: 0.5em, dy: -measure(label).height / 2 - 0.75pt,
+          box(fill: white, inset: (x: 0.25em), label))
+      }
+    }))
+  }
+  if _has-jump(body) {
+    metadata((kind: "touying-fn-wrapper-raw", fn: frame, args: arguments(body), cathedra-frame: true))
+  } else {
+    frame(body)
+  }
+}
+/// Stops the compilation at a `block-frame` with a `#pause` that Touying did
+/// not reach (in a `#frag`, a `context`, a `layout`), which would otherwise
+/// be left out: `#show: frame-rules` (the academic template does it).
+#let frame-rules(body) = {
+  show metadata: it => {
+    let v = it.value
+    if type(v) == dictionary and v.at("cathedra-frame", default: false) {
+      panic("a #pause in a frame (#definition, #example…) that Touying does not reach: "
+        + "inside a #frag, a `context` or a `layout`. Use #frag for its steps instead.")
     }
-  }))
+    it
+  }
+  body
 }
 
 /// A definition: a `block-frame` with its icon; `title` on its border.

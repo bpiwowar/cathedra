@@ -20,7 +20,7 @@ More: [writing slides](authoring.md).
 ## Steps
 
 ```typst
-#pause                                  // the rest on the next step
+#pause                                  // the rest on the next step (in lists, frames too)
 #only(3)[only on step 3]
 #uncover("2-")[from step 2 on]
 #frag(2)[#definition[…]]                // nests: steps inside are counted

@@ -7,6 +7,7 @@ import json
 from typer.testing import CliRunner
 
 from cathedra.build import DeckBuild, slug
+from cathedra.engine import DeckCompiler
 from cathedra.cli import app
 from cathedra.site import index_html
 
@@ -141,3 +142,33 @@ def test_index_outline_times_dev_only(course, course_dir):
     assert 'class="outline-time"' not in page(sched, False)
     assert 'class="outline-time"' in page({**sched, "timing": True}, False)
     assert 'class="outline-time"' not in page({**sched, "timing": False}, True)
+
+
+def _steps_deck(course, course_dir, body: str):
+    deck = course_dir / "lectures" / "steps" / "steps.typ"
+    deck.parent.mkdir(parents=True, exist_ok=True)
+    deck.write_text(
+        '#import "/common/course.typ": *\n'
+        "#show: course-theme.with(config-info(title: [Steps]))\n"
+        f"=== A slide\n{body}\n"
+    )
+    return DeckCompiler(course, deck, plain=True).compile()
+
+
+def test_pause_in_a_frame(course, course_dir):
+    # a #pause in a list in a frame, in a frame in a frame: Touying sees them
+    comp = _steps_deck(
+        course,
+        course_dir,
+        "#example(title: [E])[\n  - a\n    #pause\n    - b\n]\n"
+        "#pause\n#idea[c #definition[d #pause e]]\n",
+    )
+    assert comp.ok, comp.errors
+    assert comp.num_pages == 4
+
+
+def test_pause_in_a_frame_in_a_frag(course, course_dir):
+    # Touying does not reach it: an error, not a frame left out
+    comp = _steps_deck(course, course_dir, "#frag(2)[#definition[a #pause b]]\n")
+    assert not comp.ok
+    assert any("#pause in a frame" in e.message for e in comp.errors)

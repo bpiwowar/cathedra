@@ -100,6 +100,53 @@ Second point
 #uncover("2-")[From the second step on]
 ```
 
+`#pause` works inside a list item and inside the engine's frames
+(`#example`, `#definition`…, also nested). Everything after it, down to the
+end of the slide, waits one more step (the next list items too), so the
+steps need no numbers and inserting one shifts the rest by itself. Below, the
+second sentence appears with the readings of the first; to show both
+sentences first, use `#frag(n)` for the readings instead:
+
+```typst
+=== Pauses inside a frame and a list
+#idea[The same sentence can mean two things]
+#pause
+#example(title: [Sentence level])[
+  - "I saw her duck"
+    #pause
+    - witnessed her lower her head
+    - observed her pet waterfowl
+  - "The chicken is ready to eat"
+    #pause
+    - the chicken is cooked
+    - the chicken is hungry
+]
+#pause
+#alert[Representations must be contextual]
+```
+
+Which command, for which case:
+
+| Case | Use |
+|---|---|
+| the rest of the slide one step later | `#pause` (also in a list item or a frame) |
+| a block at a given step, the content after it not delayed | `#frag(n)[…]` |
+| something only on one step (it leaves no room elsewhere) | `#frag(n, only: true)[…]` (`#only(n)` when it does not nest) |
+| list items one by one, the list keeping its height | `#items([…], step(n)[…])` |
+| steps that should not shift when one is added | `#steps("a", "b")`, then `#frag("a")`, `step("b")` |
+| a figure drawn differently at each step | `#at-step(k => …)` (with `#steps(n)`), see [figures](figures.md#a-figure-in-steps) |
+| parts of a formula or text framed in turn | `#annot(…, step: n)`, see [annotations](annotations.md) |
+
+`#pause` counts only the `#pause`s before it: after `#frag(3)[…]` (or
+`#uncover`, `#items` steps), the next `#pause` still gives step 2, and a
+`#frag(n)` is at step n whatever the pauses before it. Mixing them on one
+slide therefore means counting by hand; use one or the other, or all
+numbers (`#frag`).
+
+`#pause` does not work inside a `#frag` (nor a `context` or a `layout`):
+Touying never sees it there, and the compilation stops. Inside a `#frag`,
+use `#frag` again (they nest).
+
 Touying's `#uncover` cannot hold another one. Steps that nest (a step inside
 a frame that is a step, a list whose items appear one by one inside a column)
 use the engine's `#frag`:
