@@ -75,9 +75,7 @@
         <else-if type="article-journal">
           <group delimiter=". ">
             <text variable="title"/>
-            <group delimiter=", ">
-              <text variable="event" font-style="italic"/>
-            </group>
+            <text variable="container-title" font-style="italic"/>
           </group>
         </else-if>
         <else-if type="patent">
