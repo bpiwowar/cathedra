@@ -30,7 +30,7 @@ from pathlib import Path
 from aiohttp import web
 from watchfiles import awatch
 
-from . import sync
+from . import images, sync
 from .build import DeckBuild, warn
 from .paths import DOCS, TYPST, Course, wip_active, wip_gate
 
@@ -46,6 +46,9 @@ class DevServer:
         # are fetched into, on each change of the sources (`make serve`, ZOTERO)
         self.zotero_bib = zotero_bib
         self.not_in_zotero: set[str] = set()
+        # images that could not be fetched: path -> origin (retried when the
+        # origin changes)
+        self.images_failed: dict[str, str] = {}
         self.deck = DeckBuild(course, deck, out, dev=True, serve=True)
         self.boot = str(uuid.uuid4())
         self.clients: set[asyncio.Queue] = set()
@@ -218,6 +221,17 @@ class DevServer:
                     )
                 except Exception as e:  # keep serving
                     warn(f"references: {e!r}")
+            # images given by an origin and missing: fetched as they are
+            # written, as `make images` does at start
+            if any(
+                p.suffix == ".typ" and p.is_relative_to(self.course.src) for p in paths
+            ):
+                try:
+                    await asyncio.to_thread(
+                        images.fetch_new, self.course, self.images_failed
+                    )
+                except Exception as e:  # keep serving
+                    warn(f"images: {e!r}")
             if any(p.suffix == ".typ" or p in deps for p in paths):
                 await self.rebuild()
 

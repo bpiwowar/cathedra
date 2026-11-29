@@ -105,6 +105,30 @@ def test_images_written_to_their_path(course, course_dir, monkeypatch):
     assert not (course_dir / ".cache/images/manifest.json").exists()
 
 
+def test_images_fetched_while_editing(course, course_dir, monkeypatch):
+    from PIL import Image
+
+    raw = course_dir / "raw.png"
+    Image.new("RGB", (40, 10), "red").save(raw)
+    calls = []
+    monkeypatch.setattr(images, "fetch_raw", lambda url, d: calls.append(url) or raw)
+    mod = course_dir / "modules/intro/intro.typ"
+    text = mod.read_text()
+    failed: dict[str, str] = {}
+    # no extension: an error, reported once for that origin
+    mod.write_text(text + '\n#img(path("images/x"), origin: "https://example.org/x")\n')
+    assert images.fetch_new(course, failed) == [] and len(failed) == 1
+    assert images.fetch_new(course, failed) == [] and calls == []
+    # fixed: fetched, then left alone
+    mod.write_text(
+        text + '\n#img(path("images/x.png"), origin: "https://example.org/x")\n'
+    )
+    assert images.fetch_new(course, failed) == [
+        course_dir / "modules/intro/images/x.png"
+    ]
+    assert images.fetch_new(course, failed) == [] and len(calls) == 1
+
+
 OLD = """#import "/slide-app/lib/slides.typ": *
 
 // The course's generated data (typst-slides writes these files), given to

@@ -342,8 +342,14 @@ def write_image(raw: Path, dest: Path, w: int | None, h: int | None) -> None:
 
 def produce(course: Course, key: str, calls: list[ImgCall], raw_dir: Path) -> Path:
     c = calls[0]
-    raw = fetch_raw(c.origin or "", raw_dir)
     dest = course.root / key.lstrip("/")
+    # the format written is the extension's: none is a mistake in the path
+    if dest.suffix.lower() not in {*EXT.values(), ".jpeg"}:
+        raise ValueError(
+            f'no image extension in path("{dest.name}"): '
+            f'write path("{dest.stem}.webp") (or .png, .jpg, .svg)'
+        )
+    raw = fetch_raw(c.origin or "", raw_dir)
     dest.parent.mkdir(parents=True, exist_ok=True)
     w, h = cap(c)
     write_image(raw, dest, w, h)
@@ -395,6 +401,33 @@ def fetch_all(course: Course) -> int:
                 file=sys.stderr,
             )
     return 1 if failed else 0
+
+
+def fetch_new(course: Course, failed: dict[str, str]) -> list[Path]:
+    """The dev server's fetch, on each change of the sources: the missing
+    images, except those that failed with the same origin (`failed`: path ->
+    origin, kept by the caller), not retried on every keystroke."""
+    raw_dir = course.root / ".cache" / "images" / "raw"
+    wanted, _ = wanted_images(course)
+    done = []
+    for key, calls in wanted.items():
+        origin = calls[0].origin or ""
+        if failed.get(key) == origin:
+            continue
+        try:
+            raw_dir.mkdir(parents=True, exist_ok=True)
+            dest = produce(course, key, calls, raw_dir)
+            failed.pop(key, None)
+            done.append(dest)
+            print(f"images: {course.rel(dest)} (from {origin}): commit it", flush=True)  # noqa: T201
+        except Exception as e:  # reported once, the deck still served
+            failed[key] = origin
+            print(  # noqa: T201
+                f"images: {key}: {e} ({course.rooted(calls[0].file)})",
+                file=sys.stderr,
+                flush=True,
+            )
+    return done
 
 
 # --- check ------------------------------------------------------------------

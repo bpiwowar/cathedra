@@ -115,7 +115,11 @@ copied by hand:
 
 - when the file of `path("…")` does not exist, `make images` fetches
   `origin:` into it; once it exists, it is used as it is (`origin` stays a
-  link in the dev server). A Zotero origin needs `annotation=`; the picture
+  link in the dev server). The dev servers fetch it too, as soon as the
+  `#img` is written (the deck shows "file not found" until then, or when the
+  fetch fails: see the server's output).
+- the path needs an **extension**: the file is written in its format
+  (`.webp`, `.png`, `.jpg`, `.svg`); `path("images/x")` is an error. A Zotero origin needs `annotation=`; the picture
   is the one Zotero rendered, `~/Zotero/cache/library/<annotation>.png` (open
   the annotation in Zotero once). It is never fetched when the library is
   not there: `make images` then fails for that image.
