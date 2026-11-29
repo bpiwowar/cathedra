@@ -216,6 +216,9 @@
         },
         slide-fn: slide,
         slide-level: 3,
+        // slides start at headings only: a line ending with an em dash
+        // ("—", typed `---`) would otherwise start a new slide
+        horizontal-line-to-pagebreak: false,
         new-section-slide-fn: new-section-slide,
         new-subsection-slide-fn: new-subsection-slide,
         receive-body-for-new-section-slide-fn: true,
