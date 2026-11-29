@@ -31,6 +31,8 @@ distinct citation keys).
 
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import json
 import pathlib
 import re
@@ -261,6 +263,20 @@ def cited(src: pathlib.Path) -> list[dict]:
     return list(out.values())
 
 
+@contextlib.contextmanager
+def _locked(bib: str):
+    """One fetch at a time on the .bib (the dev servers fetch on each save,
+    `make` too): the second reads the .bib once the first has appended."""
+    lock = pathlib.Path.cwd() / "lib" / (pathlib.Path(bib).name + ".lock")
+    lock.parent.mkdir(exist_ok=True)
+    with lock.open("w") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(f, fcntl.LOCK_UN)
+
+
 def fetch(
     bib: str, src: pathlib.Path, items: dict, missing: set[str] | None = None
 ) -> int:
@@ -268,6 +284,11 @@ def fetch(
     identifier, else by title (the text of the reference). Returns the
     number appended. `missing`: the references already looked up in vain
     (not looked up again, not reported again), updated."""
+    with _locked(bib):
+        return _fetch(bib, src, items, missing)
+
+
+def _fetch(bib: str, src: pathlib.Path, items: dict, missing: set[str] | None) -> int:
     path = pathlib.Path(bib)
     text = path.read_text()
     known = {i for _, c in entries(text) for i in entry_ids(c)}

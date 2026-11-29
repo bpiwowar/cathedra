@@ -291,6 +291,35 @@ def test_fetch_new_while_editing(tmp_path, monkeypatch):
     assert "roeFourth2025" in links
 
 
+def test_fetch_twice_at_once(tmp_path, monkeypatch):
+    # a dev server and `make` fetching the same new reference at once: the
+    # entry is appended once (a duplicate key would break every build)
+    import threading
+    import time
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "main.bib").write_text(BIB)
+    (tmp_path / "a.typ").write_text('#reference("https://example.org/w")')
+    monkeypatch.setattr(
+        zotero, "find", lambda i, canonical, written=None: "user:42/FFFF6666"
+    )
+
+    def biblatex(ref):
+        time.sleep(0.2)  # both would look it up before either appends
+        return "@misc{moeFifth2025,\n\turl = {https://example.org/w},\n}"
+
+    monkeypatch.setattr(zotero, "biblatex", biblatex)
+    runs = [
+        threading.Thread(target=sync.fetch, args=("main.bib", tmp_path, {}))
+        for _ in range(2)
+    ]
+    for t in runs:
+        t.start()
+    for t in runs:
+        t.join()
+    assert (tmp_path / "main.bib").read_text().count("@misc{moeFifth2025,") == 1
+
+
 def test_links_without_zotero(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     (tmp_path / "main.bib").write_text(BIB)
