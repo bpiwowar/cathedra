@@ -25,8 +25,24 @@
   </info>
   <macro name="author">
     <choose>
-      <if type="webpage">
-        <text variable="title" suffix=":"/>
+      <!-- a page without authors: its title; with authors (a preprint,
+           exported as @misc with a URL), as a paper -->
+      <if type="webpage" variable="author" match="any">
+        <choose>
+          <if variable="author">
+            <names variable="author">
+              <name name-as-sort-order="all" and="text" sort-separator=", " initialize-with="." delimiter-precedes-last="never" delimiter=", "/>
+              <label form="short" prefix=" "/>
+              <substitute>
+                <names variable="editor"/>
+                <names variable="translator"/>
+              </substitute>
+            </names>
+          </if>
+          <else>
+            <text variable="title" suffix=":"/>
+          </else>
+        </choose>
       </if>
       <else>
         <names variable="author">
@@ -104,9 +120,21 @@
           </group>
         </else-if>
         <else-if type="webpage">
-          <group delimiter=". ">
-            <text variable="URL" font-style="italic"/>
-          </group>
+          <choose>
+            <if variable="author">
+              <!-- a preprint: its title, then where (arXiv: Typst gives
+                   the biblatex `publisher`, not the `number`) -->
+              <group delimiter=". ">
+                <text variable="title"/>
+                <text variable="publisher" font-style="italic"/>
+              </group>
+            </if>
+            <else>
+              <group delimiter=". ">
+                <text variable="URL" font-style="italic"/>
+              </group>
+            </else>
+          </choose>
         </else-if>
         <else-if type="chapter paper-conference" match="any">
           <group delimiter=". ">
