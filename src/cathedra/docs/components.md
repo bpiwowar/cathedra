@@ -106,7 +106,7 @@ to leave the slide title out of the sidebar. Inside a template,
 | `#mark("kl", …)`, `#annot("kl", step: 2)[…]` | a framed part of a formula or text with a label, see [annotations](annotations.md) |
 | `#subhead[…]`, `#subhead(level: 2)[…]` | a heading inside a slide |
 | `#items(numbered: false, spacing: …)[…], step(n)[…]` | a list whose items appear in steps, in place (`numbered`: `true`, or a function of the number, e.g. `circled`) |
-| `/ Term: description` | a definition list (Typst's own term list): the term in bold on its line, the description indented under it; a description on several lines is indented under `/ Term:`; more room above each term with `#[ #set terms(spacing: 0.9em) … ]`: scope the `#set` in a block, an open `#set` in a module makes Touying add a blank page to the last slide of the file |
+| `/ Term: description` | a definition list (Typst's own term list): the term in bold on its line, the description indented under it; a description on the lines after `/ Term:` must be indented further than the `/` (otherwise Typst ends the item: an empty description, then a plain paragraph); more room above each term (1em by default) with `#[ #set terms(spacing: 1.4em) … ]`: scope the `#set` in a block, an open `#set` in a module makes Touying add a blank page to the last slide of the file |
 | `#img(path("images/x.webp"), zoom: 0.5, center: true)` | an image, see [images](images.md) |
 | `#frame(kind: "case-study", title: […])[…]` | a titled frame; `kind` (`block`, `card`, `algorithm`, `case-study`, `soa`, `limitations`) sets the colour |
 | `#focus(width: 70%, alpha: 0.85)[…]` | a box over the slide, which is veiled in white (`alpha`: the veil's opacity) |

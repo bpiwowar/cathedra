@@ -172,13 +172,14 @@
     show table: set text(size: 0.8em)
     show table.cell.where(y: 0): set text(weight: "bold")
     // term lists (`/ Term: description`): the term in bold on its own line,
-    // the description indented under it; `#set terms(spacing: 0.9em)` for
-    // more room above each term
+    // the description indented under it, closer to its term than to the next
+    // one; `#set terms(spacing: 1.2em)` for more room above each term
     show terms: it => {
-      let above = if it.spacing == auto { 0.6em } else { it.spacing }
+      let above = if it.spacing == auto { 1em } else { it.spacing }
       for item in it.children {
-        block(above: above, below: 0.3em, strong(item.term))
-        pad(left: 1.2em, block(above: 0.3em, below: 0.3em, item.description))
+        block(above: above, below: 0.4em, strong(item.term))
+        // the block outside the pad: a pad keeps the default spacing
+        block(above: 0.4em, below: 0.4em, pad(left: 1.2em, item.description))
       }
     }
     // block quotes (`#quote(block: true, attribution: […])`, or a
