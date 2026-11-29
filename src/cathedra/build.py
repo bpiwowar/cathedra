@@ -186,7 +186,8 @@ class DeckBuild:
 
     `dev`: a deck for its author (E / shift-E open the sources, references
     link to Zotero, the help H); `serve`: for the dev server (annotation
-    boxes, the outline's absolute paths)."""
+    boxes, the outline's absolute paths); `notes=False`: without the
+    `#todo` / `#to-check` notes (`--input todo=0`), for the students."""
 
     def __init__(
         self,
@@ -195,6 +196,7 @@ class DeckBuild:
         out: Path,
         dev: bool = False,
         serve: bool = False,
+        notes: bool = True,
     ):
         self.course = course
         self.deck = Path(deck).resolve()
@@ -205,6 +207,8 @@ class DeckBuild:
         inputs = {"target": "web"}
         if self.dev:
             inputs["dev"] = "1"
+        if not notes:
+            inputs["todo"] = "0"
         self.compiler = DeckCompiler(course, self.deck, inputs)
         self.title = deck_title(self.id)
         self.pages = PageWriter(self.out)

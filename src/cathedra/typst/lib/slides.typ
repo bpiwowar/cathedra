@@ -816,10 +816,18 @@
   )
 }
 
+/// The author's work marks are shown: `#todo`, `#to-check` (the note and
+/// the slide type) and the 👀 of a reference not in the bibliography. Off
+/// with `--input todo=0`, what the students get (the production site and
+/// its PDFs): see docs/building.md, "What the students get".
+#let show-work = sys.inputs.at("todo", default: "1") != "0"
+
 // The note of `#todo` / `#to-check`: the slide gets the type `kind`; a
-// note in the top-right corner (web: the `todo-note` widget, hidden by M),
-// left out of the PDF compiled with `--input todo=0`.
+// note in the top-right corner (web: the `todo-note` widget, hidden by M).
+// Compiled with `--input todo=0` (what the students get: the production
+// site, its PDFs), nothing at all: no note, no type.
 #let _work-note(kind, icon, color, fill, note) = {
+  if not show-work { return }
   slide-type(kind)
   if is-web {
     place(top + right, dy: -1.2em, float: false, interactive(
@@ -828,7 +836,7 @@
       height: 1.2em,
       props: (note: plain(note), kind: kind),
     ))
-  } else if sys.inputs.at("todo", default: "1") != "0" {
+  } else {
     place(top + right, dy: -1.2em, float: false, box(
       fill: fill,
       stroke: 0.8pt + color,
@@ -960,7 +968,7 @@
       h(0.3em)
       if url != none { link(url, shown) } else { shown }
       // to check (`generated`: the .bib's ids are known)
-      if generated and sys.inputs.at("todo", default: "1") != "0" {
+      if generated and show-work {
         slide-type("check")
         h(0.4em)
         text(style: "normal", fill: rgb("#a35a00"))[👀 not in the bibliography]

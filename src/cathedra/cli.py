@@ -494,11 +494,17 @@ SiteOut = Annotated[Optional[Path], typer.Option("--out", help="the site's direc
 Dev = Annotated[
     bool, typer.Option("--dev", help="the dev site (with the dev: true decks)")
 ]
-Practicals = Annotated[
-    Optional[Path], typer.Option("--practicals", help="the practicals' JSON manifest")
-]
 Static = Annotated[
     Optional[list[Path]], typer.Option("--static", help="directories copied as is")
+]
+SiteDecks = Annotated[
+    str,
+    typer.Option(
+        "--decks", help="the decks' sub-directory of the site (the pages above it)"
+    ),
+]
+SiteUrl = Annotated[
+    str, typer.Option("--url", help="the site's public URL (site.url in templates)")
 ]
 
 
@@ -525,9 +531,10 @@ def site_build(
     out: SiteOut = None,
     dev: Dev = False,
     static: Static = None,
-    practicals: Practicals = None,
+    decks: SiteDecks = "",
+    url: SiteUrl = "",
 ) -> None:
-    """The decks (`DIR/<id>/`), the static files, `DIR/index.html`."""
+    """The decks (`DIR/[PATH/]<id>/`), the static files, the pages."""
     from .site import build_site, schedule
 
     c = course()
@@ -537,20 +544,21 @@ def site_build(
         _need(out),
         dev,
         [s.resolve() for s in static or []],
-        practicals and practicals.resolve(),
+        decks=decks,
+        site_url=url,
     )
     raise typer.Exit(0 if ok else 1)
 
 
 @site_app.command("index")
 def site_index(
-    out: SiteOut = None, dev: Dev = False, practicals: Practicals = None
+    out: SiteOut = None, dev: Dev = False, decks: SiteDecks = "", url: SiteUrl = ""
 ) -> None:
-    """DIR/index.html alone."""
+    """The pages alone (DIR/index.html by default)."""
     from .site import schedule, write_index
 
     c = course()
-    write_index(c, schedule(c), _need(out), dev, practicals and practicals.resolve())
+    write_index(c, schedule(c), _need(out), dev, decks, url)
 
 
 @site_app.command("pdf")
@@ -569,7 +577,8 @@ def site_pdf(
             "" if dev else " (dev: true decks are only in the dev site: site-pdf-dev)"
         )
         print(f"no deck with pdf: true in the {'dev ' if dev else ''}site{extra}")
-    raise typer.Exit(0 if build_pdfs(c, ids, _need(out), force) else 1)
+    # the production site's PDFs are the students': no #todo / #to-check notes
+    raise typer.Exit(0 if build_pdfs(c, ids, _need(out), force, notes=dev) else 1)
 
 
 @site_app.command("check")
@@ -588,7 +597,8 @@ def site_check(out: SiteOut = None) -> None:
 def site_serve(
     port: Annotated[int, typer.Option()] = 9010,
     static: Static = None,
-    practicals: Practicals = None,
+    decks: SiteDecks = "",
+    url: SiteUrl = "",
     sockets: Annotated[
         Path, typer.Option(help="where the decks' dev servers listen")
     ] = Path("out"),
@@ -603,9 +613,10 @@ def site_serve(
         course(),
         port,
         [s.resolve() for s in static or []],
-        practicals and practicals.resolve(),
         sockets,
         dev,
+        decks,
+        url,
     )
 
 

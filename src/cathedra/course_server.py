@@ -1,10 +1,11 @@
 """The dev server of the whole course (`make serve-course` / `make serve-dev`).
 
-`dev=False` shows what the production site lists (no `dev: true` decks or
-practicals), `dev=True` the dev site.
+`dev=False` shows what the production site lists (no `dev: true` entries),
+`dev=True` the dev site.
 
-The index page on / (outlines recomputed when a source changed, the open
-pages reloaded then, via /_events); each deck on /<id>/, served by its own
+The site's pages (site_pages.py; the index on /), rendered again when a source,
+a template or a data file changed (outlines recomputed, the open pages
+reloaded via /_events); each deck on /[<decks>/]<id>/, served by its own
 dev server (`cathedra serve --socket=<out>/<id>.sock`), started on its
 first request and proxied; other files from the static directories, in
 order.
@@ -29,7 +30,8 @@ import aiohttp
 from aiohttp import web
 
 from .paths import Course, wip_active
-from .site import deck_ids, index_html, outlines, read_practicals, schedule
+from .site import deck_ids, outlines, schedule
+from .site_pages import data_files, render_pages
 
 PACKAGE = Path(__file__).resolve().parent
 
@@ -59,18 +61,20 @@ class CourseServer:
         self,
         course: Course,
         statics: list[Path],
-        practicals: Path | None,
         sockets: Path,
         dev: bool = False,
+        decks: str = "",
+        site_url: str = "",
     ):
         self.course = course
         self.dev = dev
         self.statics = [s.resolve() for s in statics]
-        self.practicals = practicals
+        self.decks = decks.strip("/")
+        self.site_url = site_url
         self.sockets = sockets.resolve()
         self.children: list[subprocess.Popen] = []
         self.starting: dict[str, asyncio.Task] = {}
-        self.cached: tuple[float, str] | None = None
+        self.cached: tuple[float, dict[str, str]] | None = None
         self.listeners: set[asyncio.Queue] = set()
         self.code = code_mtime()
         self.restart = False
@@ -130,25 +134,33 @@ class CourseServer:
                 for f in files:
                     if f.endswith(".typ"):
                         t = max(t, os.stat(os.path.join(root, f)).st_mtime)
-        for f in (os.environ.get("SLIDES_SCHEDULE"), self.practicals):
+        files = [os.environ.get("SLIDES_SCHEDULE")]
+        files += data_files(schedule(self.course))
+        for f in files:
             if f and Path(f).exists():
                 t = max(t, Path(f).stat().st_mtime)
         return t
 
-    async def index(self, request: web.Request) -> web.Response:
+    async def pages(self) -> dict[str, str]:
+        """The site's pages, by path, rendered again when a source changed."""
         t = self.newest()
         if not self.cached or t > self.cached[0]:
             sched = schedule(self.course)
-            by_id, bundles = read_practicals(self.practicals)
             ids = deck_ids(self.course, sched, dev=self.dev)
             outs = await asyncio.to_thread(
                 outlines, self.course, sched, ids, self.sockets, t
             )
-            page = index_html(
-                self.course, sched, outs, self.dev, by_id, bundles, live=True
+            pages = render_pages(
+                self.course,
+                sched,
+                outs,
+                dev=self.dev,
+                decks=self.decks,
+                site_url=self.site_url,
+                live=True,
             )
-            self.cached = (t, page)
-        return web.Response(text=self.cached[1], content_type="text/html")
+            self.cached = (t, pages)
+        return self.cached[1]
 
     async def events(self, request: web.Request) -> web.StreamResponse:
         resp = web.StreamResponse(
@@ -199,14 +211,21 @@ class CourseServer:
 
     async def handle(self, request: web.Request) -> web.StreamResponse:
         path = request.match_info.get("path", "")
-        deck = path.split("/", 1)[0]
-        if path in ("", "index.html"):
-            return await self.index(request)
         if path == "_events":
             return await self.events(request)
+        pages = await self.pages()
+        page = path + "index.html" if not path or path.endswith("/") else path
+        if page in pages:
+            return web.Response(text=pages[page], content_type="text/html")
+        # under the decks' directory: a deck, or a file of the decks' site
+        prefix = f"{self.decks}/" if self.decks else ""
+        if prefix and path == self.decks:
+            raise web.HTTPMovedPermanently(f"/{prefix}")
+        inner = path[len(prefix) :] if path.startswith(prefix) else None
+        deck = inner.split("/", 1)[0] if inner else ""
         if deck and deck in self.ids():
-            if path == deck:
-                raise web.HTTPMovedPermanently(f"/{deck}/")
+            if inner == deck:
+                raise web.HTTPMovedPermanently(f"/{prefix}{deck}/")
             if (
                 deck not in self.starting
                 or self.starting[deck].done()
@@ -225,12 +244,15 @@ class CourseServer:
                 self.starting.pop(deck, None)
                 return web.Response(status=502, text=f"{e}\n")
             return await self.proxy(
-                request, deck, request.path_qs[len(deck) + 1 :] or "/"
+                request, deck, request.path_qs[len(prefix) + len(deck) + 1 :] or "/"
             )
+        # a static directory holds the site (pages, decks' directory) or the
+        # decks' directory alone (STATIC)
         for d in self.statics:
-            f = (d / path).resolve()
-            if f.is_relative_to(d) and f.is_file():
-                return web.FileResponse(f)
+            for rel in (path, inner) if inner is not None else (path,):
+                f = (d / rel).resolve()
+                if f.is_relative_to(d) and f.is_file():
+                    return web.FileResponse(f)
         return web.Response(status=404, text="not found\n")
 
     async def proxy(
@@ -312,11 +334,12 @@ def serve_course(
     course: Course,
     port: int,
     statics: list[Path],
-    practicals: Path | None,
     sockets: Path,
     dev: bool = False,
+    decks: str = "",
+    site_url: str = "",
 ) -> None:
-    server = CourseServer(course, statics, practicals, sockets, dev)
+    server = CourseServer(course, statics, sockets, dev, decks, site_url)
     try:
         asyncio.run(_run(server, port))
     finally:

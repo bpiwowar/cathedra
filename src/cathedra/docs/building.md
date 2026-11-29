@@ -21,9 +21,9 @@ section with an exported `HELP_PROJECT` define: a title line, then
 | `make space` | canonical blank lines between slides |
 | `make format` | indent every `.typ` with [typstyle](https://typstyle-rs.github.io/typstyle/) (`brew install typstyle`); the converter runs it too |
 | `make live-test` | browser tests of the viewer, against `make serve` (a cathedra checkout, `cathedra[browser]`) |
-| `make serve-course` | the production site, live, on http://localhost:9010: the index page and its decks, no `dev: true` deck or practical (see [the course site](#the-course-site)) |
-| `make serve-dev` | the same for the dev site: the `dev: true` decks and practicals too |
-| `make site` / `site-dev` | the course site: decks, index page, static files, in `DESTDIR` / `DESTDIR_DEV` |
+| `make serve-course` | the production site, live, on http://localhost:9010: its pages and decks, no `dev: true` entry (see [the course site](#the-course-site)) |
+| `make serve-dev` | the same for the dev site: the `dev: true` entries too |
+| `make site` / `site-dev` | the course site: decks, pages, static files, in `DESTDIR` / `DESTDIR_DEV` |
 | `make site-pdf` / `site-pdf-dev` | the PDFs of the `pdf: true` decks, `<site>/pdf/<id>.pdf` (MD5-cached) |
 | `make deploy` / `deploy-dev` | site + PDFs, rsync to `DEPLOY_DEST` / `DEPLOY_DEST_DEV` |
 | `make zip` | the site as `ZIP_OUT`, PDFs left out |
@@ -71,7 +71,8 @@ course](course.md)), or on the command line (`make serve DECK=lecture-2`):
 | `MDX_BACKUP` | none | where `make convert` moves each MDX file it converted |
 | `DESTDIR` / `DESTDIR_DEV` | `out/site` / `out/site-dev` | the course site (production / dev) |
 | `STATIC` | none | a directory copied as is into the site (e.g. an `externalPdf`) |
-| `PRACTICAL_MANIFEST` | none | the practicals' JSON manifest, for the index page's links |
+| `SITE_DECKS` | none (the site's root) | the decks' sub-directory of the site (with `STATIC`, the PDFs): the pages stay above it |
+| `SITE_URL` / `SITE_URL_DEV` | none | the site's public URL, `site.url` in the templates |
 | `DEPLOY_DEST` / `DEPLOY_DEST_DEV` | none | where `deploy` / `deploy-dev` rsync the site (`host:/path/`) |
 | `DEPLOY_PDF` | `yes` | `no`: deploy without (re)compiling the PDFs |
 | `ZIP_OUT` | `$(DESTDIR).zip` | the archive of `make zip` |
@@ -82,19 +83,14 @@ course](course.md)), or on the command line (`make serve DECK=lecture-2`):
 `cathedra site` makes what a course publishes, from the schedule
 (`SLIDES_SCHEDULE`, see [course](course.md#the-schedule)):
 
-- `make site` builds every deck of the schedule into `DESTDIR/<id>/` (a
-  `dev: true` deck only in `make site-dev`, into `DESTDIR_DEV`), copies
-  `STATIC`, and writes `index.html`: the decks in order, with their PDF link
-  (`pdf: true`), `[dev]` badge, synopsis (`#synopsis` before the title slide,
-  else the schedule's `summary`), a foldable outline (sections, sub-sections,
-  their `#synopsis` and time at `timePerSlide` minutes per slide, 2 by
-  default; the times only in the dev site, unless the schedule's `timing` is
-  `true` or `false`) and practical links. A lecture with `externalPdf` (a path in the
-  site, e.g. from `STATIC`) is only a link. A deck directory no longer in the
+- `make site` builds every deck of the schedule into `DESTDIR/<id>/`
+  (`DESTDIR/SITE_DECKS/<id>/` when set; a `dev: true` deck only in `make
+  site-dev`, into `DESTDIR_DEV`), copies `STATIC` there, and writes the
+  pages (below; by default `index.html`). A deck directory no longer in the
   site is removed. The build fails if a text file of the site holds a local
   absolute path (the course directory, `$HOME`).
 - `make site-pdf` / `site-pdf-dev` compile the `pdf: true` decks to
-  `<site>/pdf/<id>.pdf`, the index's PDF links (with the widget pictures,
+  `<decks>/pdf/<id>.pdf`, the index's PDF links (with the widget pictures,
   `make snapshots`). A PDF is compiled again only when the MD5 of what its
   last compilation read changed: `.cache/pdf/`; `FORCE=1`
   compiles them all.
@@ -102,36 +98,86 @@ course](course.md)), or on the command line (`make serve DECK=lecture-2`):
   (rsync only creates its last level): if it does not, the deploy asks on the
   terminal whether to create it (`mkdir -p`, over ssh for `host:dir`), and
   stops on anything but yes; never created silently, nor with `DRY=1`. Then
-  the `practical` hook, the site and its PDFs
-  (not with `DEPLOY_PDF=no`), then `rsync --delete` to `DEPLOY_DEST` /
-  `DEPLOY_DEST_DEV` (an error if unset). `DRY=1` runs `rsync -n`: what would
-  change, nothing sent.
+  the `pre-deploy` hook, the site and its PDFs (not with `DEPLOY_PDF=no`),
+  then rsync to `DEPLOY_DEST` / `DEPLOY_DEST_DEV` (an error if unset):
+  `--delete` for the whole site, or, with `SITE_DECKS`, for the decks'
+  directory only — the pages are copied next to what else is there (say a
+  `practical/` the course deploys itself), which is left alone. `DRY=1`
+  runs `rsync -n`: what would change, nothing sent.
 - `make site-force` / `site-dev-force` start from an empty directory; `make
   zip` archives the site (no PDFs).
 
-The practicals (slide-app's `docs/practicals.md`, the former MDX engine): `PRACTICAL_MANIFEST` names
-the JSON manifest (`{baseUrl, practicals: [{id, name, files: [{label,
-path}]}], bundles}`) and the schedule's `practicals: [id, {id, optional:
-true}]` which deck introduces which. The course refreshes the manifest with
-its own `practical-manifest::` rule (run before every site build), and may
-build the practicals before a deploy with `practical::`:
+### Pages and templates
 
-```make
-PRACTICAL_MANIFEST := ../practicals.json
-include ../cathedra/typst/makefile.mk
+The pages are [Jinja2](https://jinja.palletsprojects.com/) templates. With
+nothing configured, the site has one, `index.html` (cathedra's): the decks in
+order, with their PDF link (`pdf: true`), `[dev]` badge, synopsis
+(`#synopsis` before the title slide, else the schedule's `summary`) and a
+foldable outline (sections, sub-sections, their `#synopsis` and time at
+`timePerSlide` minutes per slide, 2 by default; the times only in the dev
+site, unless the schedule's `timing` is `true` or `false`). A lecture with
+`externalPdf` (a path in the decks' directory, e.g. from `STATIC`) is only a
+link. With `SITE_DECKS`, `<decks>/index.html` redirects to it.
 
-practical-manifest::
-	$(MAKE) -C ../../pratical manifest MANIFEST=$(abspath $(PRACTICAL_MANIFEST))
+The schedule's `site:` block says more (paths relative to the schedule):
+
+```yaml
+site:
+  templates: slides/templates   # searched before cathedra's
+  data:                         # loaded (JSON, YAML) as data.<name>
+    practicals: slides/practicals.json
+  pages:                        # the default:
+    - {template: index.html, out: index.html}
+    - {template: cathedra/redirect.html, out: slides/index.html, to: ./}
 ```
 
-The index's wording is English; `lang: fr` at the top of the schedule
-translates it, and `index: {practicals: TP}` overrides a string (`title`,
-`lectures`, `practicals`, `optional`, `outline`, `expandAll`, `collapseAll`).
+cathedra knows its own keys only; any other key of the schedule (on a
+lecture or at the top) goes to the templates as is. In the production site,
+every list entry with `dev: true` is dropped, at any depth, in the schedule
+and in the data. A template sees:
+
+- `lectures`: the listed ones, each its schedule entry plus `deck`, `url`,
+  `pdf_url`, `synopsis` (HTML), `outline` (`total`, `sections`: `kind`,
+  `title`, `href`, `time`, `synopsis`, `children`);
+- `schedule`, `data`, `site` (`dev`, `url`, `decks`, `live`), `t` (the
+  wording), `lang`, `page` (its entry in `pages`, e.g. `page.to`);
+- `url(path)`: a path from the site's root (or a URL) as a link from the
+  page; the filter `index_by(key)`: a list of mappings by that key.
+
+A course's `index.html` extends cathedra's and fills its blocks (`head`,
+`style`, `title`, `lecture`, `lecture_extra` — inside a lecture's `<li>`,
+after its outline — `after_lectures`, `scripts`). Practicals, say, from a
+manifest in `site.data` and a `practicals:` key on each lecture:
+
+```jinja
+{% extends "cathedra/index.html" %}
+{% set practicals = data.practicals.practicals | index_by("id") %}
+{% block lecture_extra %}
+  {% for id in lec.practicals or [] %}
+    <div><a href="{{ url(practicals[id].path) }}">{{ practicals[id].name }}</a></div>
+  {% endfor %}
+{% endblock %}
+```
+
+The course refreshes its data files with its own `site-data::` rule (run
+before every site build), and may prepare a deploy with `pre-deploy::`:
+
+```make
+include ../cathedra/typst/makefile.mk
+
+site-data::
+	$(MAKE) -C ../../pratical manifest MANIFEST=$(abspath practicals.json)
+```
+
+The wording is English; `lang: fr` at the top of the schedule translates it,
+and `index: {lectures: Cours}` overrides a string (`title`, `lectures`,
+`practicals`, `optional`, `outline`, `expandAll`, `collapseAll`).
 
 `make serve-course` is the dev server of the whole course (port
 `COURSE_PORT`, 9010) as the production site lists it, `make serve-dev` as the
-dev site does (with the `dev: true` decks and practicals): the index on `/`
-(rebuilt when a source changes, the page reloading), and under `/<id>/` the
+dev site does (with the `dev: true` entries): the pages (the index on `/`;
+rendered again when a source, a template or a data file changes, the page
+reloading), and under `/[SITE_DECKS/]<id>/` the
 deck's own dev server
 (live reload, E, H…), started on its first request on the socket
 `out/<id>.sock` and stopped with this server; a deck server already on that
@@ -160,6 +206,26 @@ another with `academic(aspect-ratio: "16-10")`, a deck with
 typst compile --root . --font-path cathedra/fonts lectures/lecture-1.typ out.pdf \
   --input todo=0      # no work-in-progress notes (the typst CLI, if installed)
 ```
+
+## What the students get
+
+One rule: what is the author's — work marks, `dev: true` entries, outline
+times, author tools — stays out of the **production site** (`make site`,
+`deploy`, `site-pdf`) and its PDFs; every other build keeps it.
+
+| | dev server, `make html` | `make pdf` / `handout` | dev site (`site-dev`, `deploy-dev`, `site-pdf-dev`) | production site (`site`, `deploy`, `site-pdf`) |
+|---|---|---|---|---|
+| `#todo`, `#to-check`: note, slide type, frame, badge | yes (**M** hides) | yes | yes | **no** |
+| 👀 *not in the bibliography* after a reference | yes | yes | yes | **no** |
+| `dev: true` lectures and list entries (schedule, data) | – | – | yes | **no** |
+| outline times on the index | – | – | yes | **no** (`timing:` changes both) |
+| author tools (**E** opens the sources, Zotero links) | dev server, `DEV=1` | no | no | no |
+
+The work marks have a single switch, the Typst input `todo`: `show-work`
+in lib/slides.typ is false with `--input todo=0`, which the production
+site and its PDFs are compiled with, and nothing else is. For a PDF of your
+own without them: `typst compile … --input todo=0` (below). The other slide
+types (`optional`, `practical`) are content: they stay everywhere.
 
 ## Without cathedra
 

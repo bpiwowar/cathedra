@@ -194,9 +194,10 @@ ignores.
 
 ## The course site
 
-`make site` / `deploy` publish the decks with an index page (deck list,
-synopsis, outline, PDF and practical links): see [building](building.md#the-course-site).
-The schedule's entries take, besides `id`, `title` and `target`:
+`make site` / `deploy` publish the decks with their pages (by default an
+index: deck list, synopsis, outline, PDF links; Jinja2 templates a course can
+extend): see [building](building.md#pages-and-templates). The schedule's
+entries take, besides `id`, `title` and `target`:
 
 ```yaml
 lang: en                   # the index page's wording (en, fr)
@@ -208,7 +209,9 @@ lectures:
     pdf: true              # make site-pdf compiles it, the index links it
     dev: true              # only in the dev site (site-dev, deploy-dev)
     summary: "…"           # the deck's synopsis, if it has no #synopsis
-    practicals: [intro, {id: extra, optional: true}]
+    practicals: [intro, {id: extra, optional: true}]  # not cathedra's: for the templates
   - title: "Lecture 2: Guest talk"
     externalPdf: pdf/lecture-2.pdf   # a file of the site (STATIC): a link only
+site:                      # the pages: templates, data files (building.md)
+  templates: templates
 ```

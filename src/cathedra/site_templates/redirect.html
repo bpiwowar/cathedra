@@ -1,0 +1,11 @@
+{# A page sending its reader to page.to (a path from the site's root, or a URL). #}
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="refresh" content="0; url={{ url(page.to) }}">
+  <link rel="canonical" href="{{ url(page.to) }}">
+  <title>Redirecting…</title>
+</head>
+<body><p><a href="{{ url(page.to) }}">{{ url(page.to) }}</a></p></body>
+</html>

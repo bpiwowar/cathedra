@@ -9,7 +9,7 @@ from typer.testing import CliRunner
 from cathedra.build import DeckBuild, slug
 from cathedra.engine import DeckCompiler
 from cathedra.cli import app
-from cathedra.site import index_html
+from cathedra.site_pages import render_pages
 
 
 def test_web_deck(course, course_dir):
@@ -87,24 +87,19 @@ def test_cli_check_and_outline(course_dir):
 
 
 def test_index_page(course, course_dir):
-    sched = {
-        "lectures": [
-            {"id": "demo", "title": "The demo", "pdf": True, "practicals": ["tp1"]}
-        ]
-    }
-    page = index_html(
-        course,
-        sched,
-        {},
-        practicals={
-            "tp1": {
-                "name": "First practical",
-                "files": [{"label": "notebook", "url": "tp1.ipynb", "solution": False}],
-            }
-        },
-    )
+    sched = {"lectures": [{"id": "demo", "title": "The demo", "pdf": True}]}
+    page = render_pages(course, sched, {})["index.html"]
     assert '<a href="demo/">The demo</a>' in page
-    assert 'href="pdf/demo.pdf"' in page and "First practical" in page
+    assert 'href="pdf/demo.pdf"' in page
+
+
+def test_index_page_above_the_decks(course, course_dir):
+    """--decks: the index above the decks' directory, a redirect in it."""
+    sched = {"lectures": [{"id": "demo", "title": "The demo", "pdf": True}]}
+    pages = render_pages(course, sched, {}, decks="slides")
+    assert '<a href="slides/demo/">The demo</a>' in pages["index.html"]
+    assert 'href="slides/pdf/demo.pdf"' in pages["index.html"]
+    assert 'url=../"' in pages["slides/index.html"]
 
 
 def test_outline_sources_after_untitled_slide(course, course_dir):
@@ -139,7 +134,7 @@ def test_index_outline_times_dev_only(course, course_dir):
     sched = {"lectures": [{"id": "demo", "title": "The demo"}]}
 
     def page(sched, dev):
-        return index_html(course, sched, {"demo": outline}, dev)
+        return render_pages(course, sched, {"demo": outline}, dev=dev)["index.html"]
 
     assert 'class="outline-time"' in page(sched, True)
     assert 'class="outline-time"' not in page(sched, False)

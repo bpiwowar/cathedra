@@ -15,6 +15,34 @@ to in `.slide-app-version` (missing = 1); `make migrate` brings it up to date
   every step; in a handout, above all the captions), with an optional
   `corner:` (e.g. a mini-map); no per-figure scale factor for slides and
   handouts. `fig-fit(body, max: 150%)` (lib/figures.typ): the scaling alone.
+- The site's pages are Jinja2 templates (site_pages.py): by default
+  cathedra's `index.html` (the decks, their PDFs, synopses and outlines); the
+  schedule's `site:` block adds the course's templates (`site.templates`,
+  extending `cathedra/index.html` and filling its blocks), data files
+  (`site.data`, as `data.<name>`) and pages (`site.pages`). Any schedule key
+  cathedra does not know goes to the templates as is; `dev: true` list
+  entries are dropped from the production site at any depth.
+- `SITE_DECKS`: the decks (with `STATIC`, the PDFs) in a sub-directory of the
+  site, the pages above it (a redirect in it); deploy rsyncs that directory
+  with `--delete` and the pages without, leaving the rest of `DEPLOY_DEST`
+  alone. `SITE_URL` / `SITE_URL_DEV`: `site.url` in the templates.
+  `cathedra site build|index|serve --decks --url`.
+
+- The production site and its PDFs are compiled with `--input todo=0`: no
+  `#todo` / `#to-check` note or slide type, no 👀 *not in the bibliography*
+  (lib/slides.typ: `show-work`); the dev site keeps them.
+  docs/building.md "What the students get": what each build includes.
+- Data files in `.md` / `.html` / `.txt` are text in the templates; filter
+  `markdown(shift=0)`.
+
+### Removed
+
+- The built-in practicals: `PRACTICAL_MANIFEST`, `--practicals`, the
+  schedule's `practicals:` handling. A course renders them in its own
+  template (see docs/building.md "Pages and templates"). The hooks are
+  renamed: `practical-manifest::` -> `site-data::`, `practical::` ->
+  `pre-deploy::`. With `SITE_DECKS`, `make site-force` once (deck builds
+  left at the site's root are removed, other old files are not).
 
 ## API 4 (typst-slides 0.1.0)
 

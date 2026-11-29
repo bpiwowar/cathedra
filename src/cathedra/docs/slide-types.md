@@ -52,7 +52,9 @@ skip them.
 Marks the slide `todo`: a red note in the top-right corner and, on the web, a
 red frame. **M** hides and shows the markers (remembered; `?todo=0` /
 `?todo=1` in the URL). For a PDF without them, compile with
-`--input todo=0`. The note is optional (*work in progress* by default).
+`--input todo=0` (the production site and its PDFs are: see
+[what the students get](building.md#what-the-students-get)). The note is
+optional (*work in progress* by default).
 **W** lists the slides marked `todo` or `check`, to go to or edit; in the
 dev server, **shift-W** or a click on the note changes a slide's state
 (work in progress, to check, done) and its note, in the source (see
