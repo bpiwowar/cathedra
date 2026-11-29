@@ -10,7 +10,8 @@ cathedra._native, built from rust/):
   contract of docs/viewer.md ("SVG pages"): per-page SVG files, a shared
   glyph file, image files;
 - `Compilation.pdf()`, `Compilation.query(selector, field)`,
-  `Compilation.labels([...])` (several label queries in one pass).
+  `Compilation.labels([...])` (several label queries in one pass);
+- `font_faces(family)`: the font files of a family, as the decks get them.
 
 Compilers are warm: compiling again after an edit only redoes what changed
 (typst's memoization is shared by every compiler of the process). The GIL is
@@ -150,6 +151,21 @@ def query_file(main: Path, selector: str, inputs: dict[str, str]) -> list:
             "\n".join(_clean(d.text) for d in r.diagnostics if d.severity == "error")
         )
     return json.loads(r.document.query(selector, "value"))
+
+
+@dataclass
+class FontFace:
+    data: bytes  # a font file, or a collection (`index`: the face in it)
+    index: int
+    style: str  # "normal" | "italic" | "oblique"
+    weight: int  # 100–900
+    stretch: float  # 1.0: normal width
+
+
+def font_faces(family: str) -> list[FontFace]:
+    """The faces of `family` the decks compile with (the engine's fonts, the
+    system's, Typst's embedded ones)."""
+    return [FontFace(*f) for f in _native.font_faces(family, [str(FONTS)])]
 
 
 def evict_cache(max_age: int = 10) -> None:

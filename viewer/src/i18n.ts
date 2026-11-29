@@ -10,6 +10,7 @@ type Table = Record<string, string>;
 
 const en: Table = {
   loading: "Loading…",
+  recompiling: "Recompiling…",
   close: "Close",
   // structure browser (T)
   "sb.outline": "Outline",
@@ -113,6 +114,7 @@ const en: Table = {
 
 const fr: Table = {
   loading: "Chargement…",
+  recompiling: "Recompilation…",
   close: "Fermer",
   "sb.outline": "Plan",
   "sb.expand": "Tout déplier",

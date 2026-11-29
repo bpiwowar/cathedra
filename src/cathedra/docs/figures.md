@@ -46,9 +46,12 @@ the slide's steps. Names are used as argument names in `#step-captions`:
 letters, digits and `-`.
 
 In the figure, draw **everything at fixed coordinates** and add or change parts
-with `k`. Also draw an invisible rectangle covering the last step's extent
-(`rect(…, stroke: none)`), so that the figure does not move or recentre from
-one step to the next. See the LLM course's `modules/lecture-1/figures/` for
+with `k`. `step-figure` keeps the room of the figure's largest step at every
+step, the figure drawn from its top left corner: parts appearing at the
+bottom or on the right neither shrink nor move it. A part appearing at the top
+or on the left still shifts the rest (CeTZ grows its canvas there): draw an
+invisible rectangle covering the last step's extent (`rect(…, stroke: none)`),
+which also keeps an `#at-step` figure in place. See the LLM course's `modules/lecture-1/figures/` for
 examples.
 
 ## Morphing between steps (web)

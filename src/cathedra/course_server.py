@@ -11,7 +11,8 @@ order.
 
 When cathedra's own code changes, the server restarts (with the deck servers
 it started): a long-running server would otherwise keep serving what the old
-code computed (say, links in an older format).
+code computed (say, links in an older format). Not while cathedra's `.wip`
+exists (it is being edited): once, after.
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ from pathlib import Path
 import aiohttp
 from aiohttp import web
 
-from .paths import Course
+from .paths import Course, wip_active
 from .site import deck_ids, index_html, outlines, read_practicals, schedule
 
 PACKAGE = Path(__file__).resolve().parent
@@ -172,10 +173,18 @@ class CourseServer:
         """The open index pages reload when the course's sources change; the
         server restarts when cathedra's code does."""
         last = self.newest()
+        waiting = False
         while True:
             await asyncio.sleep(1)
             code = code_mtime()
-            if code > self.code:
+            # self.code is left as is: the restart comes when .wip goes away
+            if code > self.code and wip_active():
+                if not waiting:
+                    msg = "[site] cathedra is being edited (.wip): not restarting yet"
+                    print(msg, flush=True)  # noqa: T201
+                    waiting = True
+            elif code > self.code:
+                waiting = False
                 self.code = code
                 if await asyncio.to_thread(code_ok):
                     print("[site] cathedra's code changed: restarting", flush=True)  # noqa: T201

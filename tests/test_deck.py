@@ -53,7 +53,10 @@ def test_web_deck(course, course_dir):
     assert intro["src"] == {"file": "modules/intro/intro.typ", "line": 3}
     assert "more" in outline["details"]
     skeleton = (out / "slides.html").read_text()
-    assert 'id="a-slide-with-steps"' in skeleton and 'class="page fragment"' in skeleton
+    assert (
+        '<i id="a-slide-with-steps" hidden>' in skeleton
+        and 'class="page fragment"' in skeleton
+    )
     docs = json.loads((out / "docs.json").read_text())
     assert "README.md" in docs and "#### details-link" in docs["docs/api.md"]
 

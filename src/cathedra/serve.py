@@ -1,7 +1,8 @@
 """The dev server of one deck: build, serve, rebuild on change, live update.
 
 The browser listens on /events (server-sent events): `hello` (the server's
-identity: a page that reconnects to another server reloads), `errors`,
+identity: a page that reconnects to another server reloads), `building`
+and `built` (around each rebuild: the viewer's spinner), `errors`,
 `update` ({version, changed pages, skeleton?, layout, outline}), `goto`
 (a slide, from VS Code) and `reload` (new widget code). Other routes:
 
@@ -14,6 +15,7 @@ identity: a page that reconnects to another server reloads), `errors`,
 Files are watched with watchfiles: a change to a .typ file, or to any file
 the last compilation read, rebuilds the deck (in a thread: the compiler
 releases the GIL); widgets/ rebuilds the widgets; the docs, the help.
+Changes to cathedra itself wait while its `.wip` exists (paths.wip_active).
 """
 
 from __future__ import annotations
@@ -30,7 +32,7 @@ from watchfiles import awatch
 
 from . import sync
 from .build import DeckBuild, warn
-from .paths import DOCS, TYPST, Course
+from .paths import DOCS, TYPST, Course, wip_active, wip_gate
 
 IGNORED_DIRS = {".git", "node_modules", ".cache", "out", "dist", "__pycache__", ".venv"}
 
@@ -128,6 +130,13 @@ class DevServer:
 
     # --------------------------------------------------------------- rebuild
     async def rebuild(self) -> None:
+        self.send({"type": "building"})
+        try:
+            await self._rebuild()
+        finally:  # after its errors / update: always, even when nothing changed
+            self.send({"type": "built"})
+
+    async def _rebuild(self) -> None:
         async with self.lock:
             try:
                 r = await asyncio.to_thread(self.deck.build)
@@ -166,10 +175,26 @@ class DevServer:
             parts = Path(path).parts
             return not any(p in IGNORED_DIRS for p in parts)
 
+        held: set[Path] = set()  # cathedra's changes, while it is edited (.wip)
+        # yield_on_timeout: a .wip going stale (no event) releases them too
         async for changes in awatch(
-            *roots, watch_filter=interesting, debounce=50, step=20
+            *roots,
+            watch_filter=interesting,
+            debounce=50,
+            step=20,
+            rust_timeout=2000,
+            yield_on_timeout=True,
         ):
-            paths = {Path(p).resolve() for _, p in changes}
+            had = bool(held)
+            paths = wip_gate(
+                {Path(p).resolve() for _, p in changes}, held, wip_active()
+            )
+            if held and not had:
+                print("cathedra is being edited (.wip): waiting", flush=True)  # noqa: T201
+            elif had and not held:
+                print("cathedra edited (.wip gone): applying its changes", flush=True)  # noqa: T201
+            if not paths:
+                continue
             deps = {p.resolve() for p in self.deck.dependencies}
             if any(p.is_relative_to(widgets) for p in paths):
                 try:

@@ -67,10 +67,14 @@ deck server lost and found again, the overflow count. The centred notice
 
 ## Slide addresses
 
-The address names the slide by its title: `#/tokenization-algorithms-wordpiece`,
-then the step (`#/marks/2`); it does not move when slides are added above.
-An untitled slide takes the previous title with `-2`, `-3`…; a title used
-twice gets `-2` too. Reveal updates the address at most once a second.
+The address is numeric: `#/5/1` (the column, then the slide in it), then the
+step (`#/5/1/2`), so that it stays valid while titles are edited.
+
+A link can also name the slide by its title, which does not move when slides
+are added above: `#/tokenization-algorithms-wordpiece`, with a step
+`#/marks/2` (the deck then shows the numeric address). An untitled slide
+takes the previous title with `-2`, `-3`…; a title used twice gets `-2` too. Reveal updates the address at
+most once a second.
 
 ## Structure browser (T)
 
@@ -83,7 +87,15 @@ click goes to the slide. The *In the deck* checkboxes leave a slide type out
 `make serve` keeps the Typst compiler warm: saving a `.typ` file recompiles
 in about 100 ms and the browser re-renders only the pages that changed. The
 position in the deck, widget states and chalkboard drawings survive. Errors
-show in the browser.
+show in the browser. A small spinning circle at the top left shows while the
+deck recompiles.
+
+Changes to cathedra itself rebuild the deck too (its Typst files) and
+restart `make serve-course` / `serve-dev` (its Python code). While editing
+cathedra, `touch cathedra/.wip`: its changes then wait, and are acted on
+once, when `.wip` is removed. A `.wip` older than 15 minutes is taken as
+forgotten and ignored (touch it again to keep waiting). The course's own
+sources rebuild as usual meanwhile.
 
 From VS Code, a task can move the open decks to the slide under the cursor:
 `GET /goto?file=<path>&line=<n>` on the deck's server (port 8000, or the

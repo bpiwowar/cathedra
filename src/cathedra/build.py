@@ -6,7 +6,8 @@
    edit recompiles incrementally.
 2. One query on the compiled document gives the metadata from
    lib/slides.typ: <page-marker> (page -> logical slide), <interactive>
-   (widget slots), <morph>, <annot-box>, <details-ref>, the outline's labels.
+   (widget slots), <morph>, <annot-box>, <details-ref>, <web-fonts>, the
+   outline's labels.
 3. Pages of the same logical slide are stacked in one <section>; every page
    after the first is a Reveal fragment covering the previous one.
 4. Widget slots become absolutely positioned divs; the viewer mounts React.
@@ -19,6 +20,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import html
 import json
 import os
@@ -33,10 +35,18 @@ from .outline import slug  # noqa: F401 (re-exported)
 from .apidoc import api_markdown
 from .engine import Compilation, DeckCompiler, Pages
 from .paths import VIEWER, Course, deck_title, doc_files
+from .webfonts import font_css
 from .widgets import build_widgets, widgets_entry
 
 # the labels the build reads, in one query
-LABELS = ["page-marker", "interactive", "morph", "annot-box", "details-ref"]
+LABELS = [
+    "page-marker",
+    "interactive",
+    "morph",
+    "annot-box",
+    "details-ref",
+    "web-fonts",
+]
 
 STYLE = """
     .reveal .slides section[data-g] { padding: 0; height: 100%; }
@@ -49,7 +59,11 @@ STYLE = """
     .reveal .slides section > .page:has(~ .page.visible) { visibility: hidden; }
     .reveal .slides section > .widget { position: absolute; z-index: 10;
       /* undo Reveal's slide typography: widgets use slide units (1px = 1pt) */
-      font-size: 15px; line-height: 1.3; text-align: left; color: #111; }
+      font-size: 15px; line-height: 1.3; text-align: left; color: #111;
+      /* the deck's fonts (fonts.css, webfonts.py) */
+      font-family: var(--deck-font, serif); }
+    .reveal .slides section > .widget :is(code, pre, kbd, samp) { font-family: var(--deck-mono-font, monospace); }
+    .reveal .slides section > .widget math { font-family: var(--deck-math-font, math); }
     .reveal .slides section > .widget svg { max-width: none; max-height: none; margin: 0; }
     /* the pages (svg-pages.ts; docs/viewer.md, "SVG pages") */
     .reveal .slides section > .page > svg.typst-svg { position: absolute; inset: 0; width: 100%; height: 100%;
@@ -204,6 +218,8 @@ class DeckBuild:
         self.group_of_page: dict[int, int] = {}
         self.dependencies: list[Path] = []
         self.widgets_version: str | None = None
+        self.fonts: dict | None = None
+        self.fonts_version = ""
         self.last: Compilation | None = None
 
     # ------------------------------------------------------------ the build
@@ -306,6 +322,7 @@ class DeckBuild:
         for f in ("deck.pdf", "pdf.worker.mjs", "deck-bg.pdf"):
             (self.out / f).unlink(missing_ok=True)
         self._write_morph(meta["morph"])
+        self._write_fonts(meta["web-fonts"][0] if meta["web-fonts"] else None)
         (self.out / "slides.html").write_text(skeleton)
         (self.out / "layout.json").write_text(layout_json)
         (self.out / "outline.json").write_text(outline_json)
@@ -374,7 +391,11 @@ class DeckBuild:
             if g in level_of:
                 t += f' data-level="{level_of[g]}"'
             sections.append(
-                f'<section id="{ids[g]}" data-g="{g}"{t}>\n      {page_divs}\n      '
+                # the title's id on an empty element inside the section, not
+                # on it: Reveal writes numeric addresses (#/5/1), and still
+                # resolves a named one (#/marks) by that element
+                f'<section data-g="{g}"{t}>\n      <i id="{ids[g]}" hidden></i>'
+                f"\n      {page_divs}\n      "
                 + "\n      ".join(slots)
                 + "\n    </section>"
             )
@@ -402,6 +423,16 @@ class DeckBuild:
             b[2], b[3] = max(b[2], m["x"]), max(b[3], m["y"])
         (self.out / "morph.json").write_text(json_dump(boxes))
 
+    def _write_fonts(self, fonts: dict | None) -> None:
+        """fonts.css and fonts/ (webfonts.py), when the deck's fonts change."""
+        f = self.out / "fonts.css"
+        if fonts == self.fonts and f.exists():
+            return
+        css = font_css(fonts, self.out)
+        f.write_text(css)
+        self.fonts = fonts
+        self.fonts_version = hashlib.sha1(css.encode()).hexdigest()[:8]
+
     def _course_css(self) -> bool:
         src = self.course.root / "web.css"
         if not src.exists():
@@ -428,7 +459,8 @@ class DeckBuild:
 <head>
   <meta charset="utf-8">
   <title>{title}</title>
-  <link rel="stylesheet" href="main.css">{
+  <link rel="stylesheet" href="main.css">
+  <link rel="stylesheet" href="fonts.css?v={self.fonts_version}">{
                 '''
   <link rel="stylesheet" href="widgets.css">'''
                 if (self.out / "widgets.css").exists() and self.widgets_version

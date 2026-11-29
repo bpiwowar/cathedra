@@ -202,6 +202,16 @@
     ))<page-marker>]
 }
 
+/// The deck's fonts, for the web viewer: its widgets use them (web fonts
+/// served with the deck; the SVG pages have the glyphs as outlines). The body
+/// font is the current one; `math` and `mono` default to Typst's own for
+/// equations and raw text. Templates call it once, before the first slide.
+#let web-fonts(math: "New Computer Modern Math", mono: "DejaVu Sans Mono") = context [#metadata((
+    body: text.font,
+    math: math,
+    mono: mono,
+  ))<web-fonts>]
+
 // ---------------------------------------------------------------- metadata
 #let module-meta(id: none, title: none, minutes: none, prereqs: (), practicals: (), sources: ()) = [#metadata((
     id: id,
@@ -990,7 +1000,8 @@
 /// A step figure, with its captions, taking the rest of the slide: `fig` is
 /// a function of the step (as for `at-step`), scaled (`fig-fit`, at most
 /// `max`) to the space the captions — and what follows on the slide — leave.
-/// On a slide, room is kept for the tallest caption: the figure has the same
+/// On a slide, room is kept for the largest step of the figure (drawn from
+/// its top left corner) and for the tallest caption: the figure has the same
 /// size at every step. In a handout, the figure shows the last step, above
 /// all the captions (two columns). No captions: the figure alone (and what
 /// follows the call stays under it).
@@ -1015,7 +1026,17 @@
 ) = {
   let cs = captions.pos() + captions.named().values()
   block(width: 100%, height: 1fr, {
-    align(center + top, context fig-fit(fig(current-step()), max: max))
+    align(center + top, context {
+      // the room of the largest step, at every step: a part appearing at
+      // the bottom or the right does not shrink or move the figure
+      let k = current-step()
+      let s = utils.slide-counter.get().first()
+      let n = query(<page-marker>).filter(m => m.value.slide == s and m.value.kind == "slide").len()
+      let sizes = range(1, calc.max(k, n) + 1).map(i => measure(fig(i)))
+      let w = calc.max(..sizes.map(m => m.width))
+      let h = calc.max(..sizes.map(m => m.height))
+      fig-fit(box(width: w, height: h, fig(k)), max: max)
+    })
     if corner != none { place(bottom + right, corner) }
   })
   if cs.len() > 0 {

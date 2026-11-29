@@ -31,6 +31,7 @@ from aiohttp import web
 
 from .engine import DeckCompiler
 from .paths import TYPST, VIEWER, Course
+from .webfonts import font_css
 from .widgets import build_widgets, widgets_entry
 
 SCALE = float(os.environ.get("WIDGET_SCALE", 3))  # device pixels per pt
@@ -84,6 +85,7 @@ def _slots(course: Course, deck: Path) -> list[dict]:
     comp = DeckCompiler(course, deck).compile()
     # an error is reported by the compilation that follows: no pictures here
     found = comp.query("<interactive>") if comp.ok else []
+    fonts = comp.query("<web-fonts>") if comp.ok else []
     pictures = {}
     for s in found:
         if not s.get("key") or s.get("id") in WEB_ONLY:
@@ -93,6 +95,8 @@ def _slots(course: Course, deck: Path) -> list[dict]:
                 **s,
                 "state": shot.get("state"),
                 "key": f"{s['key']}@{shot.get('tag')}",
+                # the deck's fonts (webfonts.py)
+                "fonts": fonts[0] if fonts else None,
             }
             pictures[p["key"]] = p
     return list(pictures.values())
@@ -196,17 +200,22 @@ async def _shoot(browser, url: str, missing: list[dict], file_of) -> set[str]:
     return failed
 
 
-def _bundle(course: Course, page_dir: Path) -> str:
+def _bundle(course: Course, page_dir: Path, fonts: dict | None) -> str:
     """The page that draws one widget (snapshot.js with the course's
-    widgets.js); the hash of its code."""
+    widgets.js, the decks' fonts); the hash of its code."""
     shutil.rmtree(page_dir, ignore_errors=True)
     page_dir.mkdir(parents=True)
     shutil.copy2(VIEWER / "snapshot.js", page_dir / "snapshot.js")
+    (page_dir / "fonts.css").write_text(font_css(fonts, page_dir))
     entry = widgets_entry(course)
     version = build_widgets(course, entry, page_dir) if entry else ""
     (page_dir / "index.html").write_text(
-        '<!doctype html><meta charset="utf-8"><link rel="icon" href="data:,"><style>html,body{margin:0;background:transparent}'
-        "#slot{position:relative;overflow:hidden}</style>"
+        '<!doctype html><meta charset="utf-8"><link rel="icon" href="data:,">'
+        '<link rel="stylesheet" href="fonts.css"><style>html,body{margin:0;background:transparent}'
+        # as a widget's slot in the web deck (build.py, STYLE)
+        "#slot{position:relative;overflow:hidden;font:15px/1.3 var(--deck-font);color:#111}"
+        "#slot :is(code,pre,kbd,samp){font-family:var(--deck-mono-font)}"
+        "#slot math{font-family:var(--deck-math-font)}</style>"
         f'<body data-widgets="{version}"><div id="slot"></div>'
         '<script type="module" src="snapshot.js"></script></body>'
     )
@@ -244,10 +253,14 @@ def snapshots(course: Course, decks: list[Path]) -> None:
         )
         return
     page_dir = cache / "page"
+    # the decks' fonts: the first deck's (a course's decks share a template)
+    fonts = next(
+        (s["fonts"] for x in slots.values() for s in x if s.get("fonts")), None
+    )
     code = (
         saved.get("codeHash")
         if reuse and saved.get("codeHash") and (page_dir / "index.html").exists()
-        else _bundle(course, page_dir)
+        else _bundle(course, page_dir, fonts)
     )
     state_file.write_text(
         json.dumps({"sources": sources, "slots": list(slots.items()), "codeHash": code})
@@ -268,7 +281,7 @@ def snapshots(course: Course, decks: list[Path]) -> None:
     failed: set[str] = set()
     if missing:
         if not (page_dir / "index.html").exists():
-            _bundle(course, page_dir)
+            _bundle(course, page_dir, fonts)
         failed = asyncio.run(_render(page_dir, missing, file_of))
     merged: dict[str, str] = {}
     for d, lst in slots.items():

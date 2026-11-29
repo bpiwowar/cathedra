@@ -9,6 +9,7 @@ lectures/<id>/<id>.typ (a folder of its own, with what only it uses).
 from __future__ import annotations
 
 import os
+import time
 from functools import cache
 from pathlib import Path
 
@@ -50,6 +51,43 @@ def doc_files() -> dict[str, Path]:
         if f.name not in ("README.md", "CHANGELOG.md"):
             out[f"docs/{f.name}"] = f
     return out
+
+
+# cathedra's checkout (src/cathedra/..). While its `.wip` exists (someone,
+# say a coding agent, is editing cathedra, file after file), the dev servers
+# hold back what its changes trigger (restart, rebuild) and act on them once,
+# when `.wip` goes away; one older than WIP_MAX_AGE is a forgotten one, ignored.
+REPO = PACKAGE.parent.parent
+WIP = REPO / ".wip"
+WIP_MAX_AGE = 15 * 60  # seconds
+_stale_wip: float | None = None  # the mtime of the stale .wip already reported
+
+
+def wip_active(wip: Path = WIP, now: float | None = None) -> bool:
+    """Whether cathedra is being edited: a `.wip` there, recent enough."""
+    global _stale_wip
+    try:
+        mtime = wip.stat().st_mtime
+    except OSError:
+        return False
+    if (now if now is not None else time.time()) - mtime <= WIP_MAX_AGE:
+        return True
+    if _stale_wip != mtime:
+        _stale_wip = mtime
+        msg = f"cathedra: ignoring {wip}, older than {WIP_MAX_AGE // 60} min"
+        print(msg, flush=True)  # noqa: T201
+    return False
+
+
+def wip_gate(paths: set[Path], held: set[Path], active: bool) -> set[Path]:
+    """The changed paths to act on now: cathedra's own (under REPO) go to
+    `held` while `active` (wip_active()), and come back, all at once, after."""
+    if active:
+        held |= {p for p in paths if p.is_relative_to(REPO)}
+        return {p for p in paths if not p.is_relative_to(REPO)}
+    paths = paths | held
+    held.clear()
+    return paths
 
 
 class Course:

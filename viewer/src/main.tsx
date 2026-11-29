@@ -13,7 +13,7 @@ import { openAnnotEditor } from "./AnnotEditor";
 import { initMorph, morphUpdate } from "./morph";
 import { devEvent, editWork, initExtras } from "./extras";
 import { t } from "./i18n";
-import { showLoading } from "./toasts";
+import { building, showLoading } from "./toasts";
 import { SvgObject } from "./engine-widgets";
 import { loadSvgManifest, mountSvgPage, unmountSvgPage } from "./svg-pages";
 import { applyShown, flash, initSlideTypes, initTodoMask, isTodoMasked, removeHidden, toggleTodoMask } from "./slide-types";
@@ -345,6 +345,8 @@ type DevMsg =
   | { type: "goto"; g: number }
   | { type: "errors"; errors: string[] }
   | { type: "reload" }
+  | { type: "building" }
+  | { type: "built" } // after the build's errors / update, if any
   | { type: "hello"; boot: string }; // sent on (re)connection: which server
 
 async function applyUpdate(msg: Extract<DevMsg, { type: "update" }>) {
@@ -410,8 +412,12 @@ if (document.body.dataset.dev === "true") {
       // its pages and state may differ from what this page was built from
       if (boot && boot !== msg.boot) location.reload();
       boot = msg.boot;
+      building(false); // a `built` lost with the connection
       devEvent({ type: "connected" });
     } else if (msg.type === "reload") location.reload();
+    else if (msg.type === "building") building(true);
+    // queued: hidden once the update before it is shown
+    else if (msg.type === "built") queue = queue.then(() => building(false));
     else if (msg.type === "errors") {
       errorBox.textContent = msg.errors.join("\n\n");
       devEvent({ type: "errors", n: msg.errors.length });

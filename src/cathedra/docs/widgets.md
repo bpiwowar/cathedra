@@ -215,8 +215,17 @@ The widget's fragments come after the slide's own steps (`#steps`,
   units: 1 CSS px = 1 Typst pt (a 16:9 slide is about 842 × 474 px). Reveal
   scales the whole slide, widget included, to the window: write sizes in px
   as if the slide were its Typst size, or in % of the slot.
-- Reveal's slide typography is reset in the slot: fonts and sizes are the
-  component's own.
+- Reveal's slide typography is reset in the slot: 15px, in the deck's body
+  font; `code`, `pre`, `kbd`, `samp` in its raw-text font, MathML `math` in
+  its math font. A widget gets them by not setting a `font-family`; else it
+  names them with the CSS variables `--deck-font`, `--deck-math-font`,
+  `--deck-mono-font` (e.g. `ctx.font = "14px " +
+  getComputedStyle(el).getPropertyValue("--deck-font")` on a canvas).
+  The browser does not have the fonts Typst uses (the pages draw glyphs as
+  outlines): the build serves them as web fonts (`fonts.css`, `fonts/`),
+  the families the template names with `web-fonts(math: …, mono: …)`
+  (lib/slides.typ; the body font is the current one). The snapshots for the
+  PDF use them too.
 - The widget keeps its state while the deck is live-reloaded, as long as it
   stays on the deck (it is identified by its id and occurrence: the 2nd
   `counter` of the deck…); its position and props are updated in place.

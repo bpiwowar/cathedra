@@ -8,6 +8,8 @@
 //! - `Document`: `pages()` (the web pages, see pages.rs), `pdf()`,
 //!   `query(selector, field)`.
 //! - diagnostics as the typst CLI prints them.
+//! - `font_faces(family, font_paths)`: a family's font files, for the web
+//!   viewer (its widgets in the deck's fonts).
 
 mod pages;
 mod world;
@@ -315,6 +317,34 @@ fn evict_cache(max_age: usize) {
     comemo::evict(max_age);
 }
 
+/// The faces of a font family, as the compiler finds it (`font_paths`, the
+/// system's fonts, Typst's embedded ones): [(data, index in a collection,
+/// style, weight, stretch)]. The browser does not have the fonts Typst
+/// embeds: the viewer serves them as web fonts.
+#[pyfunction]
+#[pyo3(signature = (family, font_paths = Vec::new()))]
+fn font_faces<'py>(
+    py: Python<'py>,
+    family: &str,
+    font_paths: Vec<PathBuf>,
+) -> Vec<(Bound<'py, PyBytes>, u32, String, u16, f64)> {
+    let store = world::fonts(&font_paths);
+    let ids: Vec<usize> = store.book().select_family(&family.to_lowercase()).collect();
+    ids.into_iter()
+        .filter_map(|i| store.font(i))
+        .map(|font| {
+            let v = font.info().variant;
+            (
+                PyBytes::new(py, font.data().as_slice()),
+                font.index(),
+                format!("{:?}", v.style).to_lowercase(),
+                v.weight.to_number(),
+                v.stretch.to_ratio().get(),
+            )
+        })
+        .collect()
+}
+
 /// The version of the Typst compiler embedded.
 #[pyfunction]
 fn typst_version() -> &'static str {
@@ -329,5 +359,6 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Diagnostic>()?;
     m.add_function(wrap_pyfunction!(evict_cache, m)?)?;
     m.add_function(wrap_pyfunction!(typst_version, m)?)?;
+    m.add_function(wrap_pyfunction!(font_faces, m)?)?;
     Ok(())
 }

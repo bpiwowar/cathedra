@@ -40,7 +40,11 @@ const STYLE = `
 #toasts .toast .x { background: none; border: none; opacity: 0.6; padding: 0 2px; }
 #deck-loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
   z-index: 3400; color: #ccc; font: 18px system-ui, sans-serif; pointer-events: none; }
-@media print { #toasts, #deck-loading { display: none; } }
+#deck-building { position: fixed; left: 8px; top: 8px; z-index: 3500; width: 14px; height: 14px;
+  box-sizing: border-box; border-radius: 50%; border: 2px solid rgb(108 140 255 / 0.25);
+  border-top-color: #6c8cff; animation: deck-building 0.8s linear infinite; pointer-events: none; }
+@keyframes deck-building { to { transform: rotate(360deg); } }
+@media print { #toasts, #deck-loading, #deck-building { display: none; } }
 `;
 
 function host() {
@@ -106,4 +110,15 @@ export function showLoading() {
 export function loaded() {
   loading?.remove();
   loading = null;
+}
+
+// The dev server is recompiling (its `building` event, until `built`)
+export function building(on: boolean) {
+  let el = document.getElementById("deck-building");
+  if (on && !el) {
+    host();
+    el = document.body.appendChild(document.createElement("div"));
+    el.id = "deck-building";
+    el.title = t("recompiling");
+  } else if (!on) el?.remove();
 }

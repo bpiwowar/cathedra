@@ -201,6 +201,8 @@
     show: frame-rules
     // the course data, before the first slide
     course-setup(..data)
+    // the fonts of the web viewer's widgets
+    web-fonts(math: math-font)
     show: touying-slides.with(
       // the foreground draws the element annotations (#mark / #annot); a
       // deck giving its own foreground keeps them with `annot-layer()` in it

@@ -68,3 +68,23 @@ def test_work_state():
     assert "=== Two\n#todo()\n" in out
     assert isinstance(set_work_state(src, 1, 5, "bogus"), str)
     assert [m.kind for m in find_markers(src)] == ["check", "todo"]
+
+
+def test_wip(tmp_path, capsys):
+    """While cathedra's .wip is fresh, its changes wait; then all at once."""
+    from cathedra.paths import REPO, WIP_MAX_AGE, wip_active, wip_gate
+
+    wip = tmp_path / ".wip"
+    assert not wip_active(wip)
+    wip.touch()
+    t = wip.stat().st_mtime
+    assert wip_active(wip, now=t + 60)
+    assert not wip_active(wip, now=t + WIP_MAX_AGE + 1)  # forgotten: ignored
+    assert "ignoring" in capsys.readouterr().out
+
+    engine, deck = REPO / "src/cathedra/typst/lib/slides.typ", tmp_path / "a.typ"
+    held: set = set()
+    assert wip_gate({engine, deck}, held, active=True) == {deck}
+    assert wip_gate(set(), held, active=True) == set()
+    assert wip_gate({deck}, held, active=False) == {deck, engine}
+    assert not held
