@@ -6,7 +6,7 @@
 |---|---|
 | → ← ↑ ↓, space | Reveal navigation (steps are fragments) |
 | **T** | structure browser: outline, times, badges, slide types to show |
-| **M** | hide / show the work-in-progress markers |
+| **M** | hide / show the work-in-progress markers; in the dev server, the presentation mode (below) |
 | **E** | open the slide's source in VS Code (dev server) |
 | **shift-E** | the `#include` chain down to the slide (dev server) |
 | **shift-O** | move an annotation's label, written into the source (dev server, see [annotations](annotations.md)) |
@@ -51,6 +51,19 @@ In the dev server, an `#img(…, origin: "zotero://…")` and the icon of a
 `#reference` are links to Zotero. **Z** lists those of the step shown (the
 reference's text, or *figure* and the item key), even when there is one,
 to pick with ↑ ↓ / 1–9 and Enter: Zotero opens only on that choice.
+
+## Presentation mode (M, dev server)
+
+In the dev server, **M** switches between authoring and presenting (the
+lecture). While authoring, the slide types of the deck (📄 🚧 👀 ◇ 💻 🔍, as in
+**T**'s *In the deck*) show as icons in the bottom-right corner, those left
+out struck through: big for a moment when authoring resumes, then small; a
+click on them opens a small dialog to change them (as **T** does). The
+current slide's types are shown prominently in the top-right corner.
+Presenting hides both, and the other author's aids: the work-in-progress
+markers (as M does elsewhere), overflow bars, the Typst error box, the toasts
+(but errors) and the build spinner. The mode is remembered, like the
+markers' choice.
 
 ## Language
 

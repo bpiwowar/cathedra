@@ -72,6 +72,78 @@ function Highlight({ text, terms }: { text: string; terms: string[] }) {
 
 type Row = { node: Node; depth: number; context: boolean };
 
+/** The "in the deck" boxes: the slide types to show, applied (reloading the
+ *  deck) by the button. */
+function DeckTypes({ types, onTypes }: { types: string[]; onTypes: (choice: Record<string, boolean>) => void }) {
+  const [pending, setPending] = React.useState<Record<string, boolean>>({});
+  const changed = Object.fromEntries(Object.entries(pending).filter(([t, v]) => v !== isShown(t)));
+  return (
+    <div className="sb-only sb-show">
+      {tr("sb.inDeck")}
+      {types.map((t) => (
+        <label key={t}>
+          <input
+            type="checkbox"
+            checked={pending[t] ?? isShown(t)}
+            onChange={(e) => setPending((p) => ({ ...p, [t]: e.target.checked }))}
+          />
+          {TYPE_ICONS[t] ?? "•"} {typeLabel(t)}
+        </label>
+      ))}
+      <label title={tr("sb.emptyNote")}>
+        <input
+          type="checkbox"
+          checked={!(pending.empty ?? isShown("empty"))}
+          onChange={(e) => setPending((p) => ({ ...p, empty: !e.target.checked }))}
+        />
+        {tr("sb.dropEmpty")}
+      </label>
+      <button
+        className="sb-apply"
+        disabled={Object.keys(changed).length === 0}
+        title={tr("sb.applyNote")}
+        onClick={() => onTypes(changed)}
+      >
+        {tr("sb.apply")}
+      </button>
+    </div>
+  );
+}
+
+/** The slide types to show, alone (a click on the authoring mode's icons). */
+export function TypesDialog(props: { outline: Outline; onTypes: (choice: Record<string, boolean>) => void; onClose: () => void }) {
+  const ref = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => ref.current?.focus(), []);
+  const types = React.useMemo(() => [...new Set(index(props.outline).order.flatMap(typesOf))], [props.outline]);
+  return (
+    <div
+      className="sb-overlay"
+      tabIndex={-1}
+      ref={ref}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape") return;
+        e.preventDefault();
+        e.stopPropagation();
+        props.onClose();
+      }}
+      onClick={(e) => e.target === e.currentTarget && props.onClose()}
+    >
+      <div className="sb-panel" style={{ maxWidth: 560, height: "auto" }}>
+        <div className="sb-header">
+          <strong>{tr("present.dialog")}</strong>
+          <span className="sb-spacer" />
+          <button onClick={props.onClose} title={tr("sb.closeEsc")}>
+            ✕
+          </button>
+        </div>
+        <div style={{ padding: "8px 0" }}>
+          <DeckTypes types={types} onTypes={props.onTypes} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function StructureBrowser(props: {
   outline: Outline;
   current: number; // g of the current slide
@@ -125,9 +197,6 @@ export function StructureBrowser(props: {
   const types = React.useMemo(() => [...new Set(order.flatMap(shownTypes))], [order, todoMasked]);
   // every type of the deck, for the show / hide checkboxes
   const deckTypes = React.useMemo(() => [...new Set(order.flatMap(typesOf))], [order]);
-  // the ticked "in the deck" boxes, applied (reloading the deck) by the button
-  const [pending, setPending] = React.useState<Record<string, boolean>>({});
-  const changed = Object.fromEntries(Object.entries(pending).filter(([t, v]) => v !== isShown(t)));
 
   const rows: Row[] = React.useMemo(() => {
     const depth = (n: Node) => ancestors(n).length;
@@ -248,37 +317,7 @@ export function StructureBrowser(props: {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        {onTypes && deckTypes.length > 0 && (
-          <div className="sb-only sb-show">
-            {tr("sb.inDeck")}
-            {deckTypes.map((t) => (
-              <label key={t}>
-                <input
-                  type="checkbox"
-                  checked={pending[t] ?? isShown(t)}
-                  onChange={(e) => setPending((p) => ({ ...p, [t]: e.target.checked }))}
-                />
-                {TYPE_ICONS[t] ?? "•"} {typeLabel(t)}
-              </label>
-            ))}
-            <label title={tr("sb.emptyNote")}>
-              <input
-                type="checkbox"
-                checked={!(pending.empty ?? isShown("empty"))}
-                onChange={(e) => setPending((p) => ({ ...p, empty: !e.target.checked }))}
-              />
-              {tr("sb.dropEmpty")}
-            </label>
-            <button
-              className="sb-apply"
-              disabled={Object.keys(changed).length === 0}
-              title={tr("sb.applyNote")}
-              onClick={() => onTypes(changed)}
-            >
-              {tr("sb.apply")}
-            </button>
-          </div>
-        )}
+        {onTypes && deckTypes.length > 0 && <DeckTypes types={deckTypes} onTypes={onTypes} />}
         {types.length > 0 && (
           <div className="sb-only">
             {tr("sb.only")}

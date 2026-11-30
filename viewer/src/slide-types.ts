@@ -1,9 +1,14 @@
 // Slide types and work-in-progress markers, as in slide-app
 // (slide-app/src/slide-types.ts and todo-mask.ts).
+import { t } from "./i18n";
 //
 // - M hides the todo and to-check markers (the red / amber frame, the 🚧 note, the structure
 //   browser's todo badges) and shows them again. The choice is remembered;
-//   `?todo=0` / `?todo=1` in the URL starts masked / marked.
+//   `?todo=0` / `?todo=1` in the URL starts masked / marked. In the dev
+//   server, M switches to the presentation (lecture) mode: the markers hidden,
+//   and the author's notices too (overflow bars, error box, toasts but
+//   errors, the build spinner, the slide types in the deck: icons in the
+//   bottom-right corner while authoring).
 // - A slide type (todo, optional, practical, main) can be left out of the deck:
 //   checkboxes in the structure browser (T), or `?show=a,b` / `?hide=a` in the
 //   URL, which beat what the browser remembered (per deck). A change reloads.
@@ -14,7 +19,7 @@
 
 export const SLIDE_TYPES: Record<string, { label: string; icon: string; show: boolean }> = {
   // a slide with no other type (title and section pages are never left out)
-  main: { label: "main", icon: "▪", show: true },
+  main: { label: "main", icon: "📄", show: true },
   todo: { label: "work in progress", icon: "🚧", show: true },
   check: { label: "to check", icon: "👀", show: true },
   optional: { label: "optional", icon: "◇", show: true },
@@ -45,17 +50,104 @@ function write(key: string, value: unknown) {
 // ------------------------------------------------------------- todo mask
 let masked = false;
 
+const isDev = () => document.body.dataset.dev === "true";
+function applyMask() {
+  document.body.classList.toggle("todo-masked", masked);
+  document.body.classList.toggle("presenting", masked && isDev());
+  showDeckTypes();
+}
 export function initTodoMask() {
   const v = new URLSearchParams(window.location.search).get("todo");
   masked = v !== null ? /^(0|no|off|false|hidden)$/i.test(v) : read(MASK_KEY, false) === true;
-  document.body.classList.toggle("todo-masked", masked);
+  applyMask();
 }
 export const isTodoMasked = () => masked;
+/** Whether the dev server's presentation mode is on (M). */
+export const isPresenting = () => masked && isDev();
+let introTimer: number | undefined;
 export function toggleTodoMask() {
   masked = !masked;
-  document.body.classList.toggle("todo-masked", masked);
+  applyMask();
   write(MASK_KEY, masked);
+  if (isDev() && !masked) {
+    const el = document.getElementById("deck-types")!;
+    el.classList.add("intro");
+    window.clearTimeout(introTimer);
+    introTimer = window.setTimeout(() => el.classList.remove("intro"), 2500);
+  }
   return masked;
+}
+
+// ------------------------------------- authoring mode: the deck's types
+const PRESENT_STYLE = `
+body.presenting .reveal .slides section > .page > .overflow-bar,
+body.presenting #typst-errors,
+body.presenting #toasts .toast:not(.error),
+body.presenting #deck-types,
+body.presenting #slide-type,
+body.presenting #deck-building { display: none; }
+#deck-types { position: fixed; right: 10px; bottom: 8px; z-index: 3400; display: none; gap: 6px;
+  padding: 2px 8px; border-radius: 6px; background: rgb(20 20 30 / 0.55); color: #fff;
+  font: 14px/1.5 system-ui, sans-serif; opacity: 0.55; cursor: pointer;
+  transition: opacity 0.4s, font-size 0.4s, padding 0.4s, gap 0.4s; }
+#deck-types:hover { opacity: 1; }
+/* back to authoring: big for a moment, so that it is seen */
+#deck-types.intro { font-size: 44px; gap: 14px; padding: 6px 18px; opacity: 1; }
+#deck-types .off { opacity: 0.45; text-decoration: line-through; }
+body[data-dev="true"]:not(.presenting) #deck-types:not(:empty) { display: flex; }
+/* the current slide's types, top right */
+#slide-type { position: fixed; right: 10px; top: 8px; z-index: 3400; display: none; gap: 6px;
+  font: 600 16px/1.4 system-ui, sans-serif; pointer-events: none; }
+body[data-dev="true"]:not(.presenting) #slide-type:not(:empty) { display: flex; }
+#slide-type span { padding: 3px 10px; border-radius: 14px; color: #fff; background: #555;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.25); }
+#slide-type .main { background: rgb(80 80 90 / 0.35); font-weight: 400; }
+#slide-type .todo { background: #cc0000; }
+#slide-type .check { background: #c07800; }
+#slide-type .optional { background: #6a3fb5; }
+#slide-type .practical { background: #1f7a4a; }
+#slide-type .details { background: #2453a6; }
+@media print { #deck-types, #slide-type { display: none !important; } }
+`;
+const typeName = (type: string) => {
+  const s = t("type." + type);
+  return s === "type." + type ? SLIDE_TYPES[type]?.label ?? type : s;
+};
+
+/** Authoring mode (dev server): the slide types of the deck as icons in
+ *  the bottom-right corner, those left out struck through; `types`, every
+ *  type of the deck (from the outline: hidden slides are no longer in the
+ *  DOM). Called again on a live update. */
+let deckTypes: string[] = [];
+let onDeckTypesClick: (() => void) | null = null;
+/** What a click on the icons does (main.tsx: the types dialog). */
+export function setDeckTypesClick(fn: () => void) {
+  onDeckTypesClick = fn;
+}
+export function showDeckTypes(types?: string[]) {
+  if (types) deckTypes = types;
+  if (!isDev()) return;
+  let el = document.getElementById("deck-types");
+  if (!el) {
+    const style = document.createElement("style");
+    style.textContent = PRESENT_STYLE;
+    document.head.append(style);
+    el = document.body.appendChild(document.createElement("div"));
+    el.id = "deck-types";
+    el.onclick = () => onDeckTypesClick?.();
+  }
+  // in SLIDE_TYPES' order
+  const shown = Object.keys(SLIDE_TYPES).filter((x) => deckTypes.includes(x));
+  el.replaceChildren(
+    ...shown.map((x) => {
+      const span = document.createElement("span");
+      span.textContent = SLIDE_TYPES[x].icon;
+      if (!isShown(x)) span.className = "off";
+      span.title = `${typeName(x)}: ${t(isShown(x) ? "present.in" : "present.out")}`;
+      return span;
+    }),
+  );
+  el.title = t("present.title");
 }
 
 // ---------------------------------------------------------- slide types
@@ -150,4 +242,27 @@ export function flash(message: string) {
   el.classList.add("on");
   window.clearTimeout(flashTimer);
   flashTimer = window.setTimeout(() => el!.classList.remove("on"), 1600);
+}
+
+/** Authoring mode (dev server): the types of the current slide, prominent in
+ *  the top-right corner (title and section pages: none). */
+export function showSlideType(section: HTMLElement | null | undefined) {
+  if (!isDev()) return;
+  let el = document.getElementById("slide-type");
+  if (!el) {
+    el = document.body.appendChild(document.createElement("div"));
+    el.id = "slide-type";
+  }
+  const types =
+    !section || section.dataset.level !== undefined
+      ? []
+      : typesOf({ kind: "slide", types: (section.dataset.types ?? "").split(" ").filter(Boolean) });
+  el.replaceChildren(
+    ...types.map((x) => {
+      const span = document.createElement("span");
+      span.className = x;
+      span.textContent = `${SLIDE_TYPES[x]?.icon ?? "•"} ${typeName(x)}`;
+      return span;
+    }),
+  );
 }

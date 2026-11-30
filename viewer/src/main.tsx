@@ -6,7 +6,7 @@ import React from "react";
 import { createRoot, Root } from "react-dom/client";
 // the course's widgets (widgets.js, built from its widgets/index.ts)
 import { loadCourseWidgets } from "./course-widgets";
-import { EditChain, editUrl, index, openApp, Outline, StructureBrowser } from "./StructureBrowser";
+import { EditChain, editUrl, index, openApp, Outline, StructureBrowser, TypesDialog } from "./StructureBrowser";
 import "./structure-browser.css";
 import { Help, loadDocs } from "./Help";
 import { openAnnotEditor } from "./AnnotEditor";
@@ -16,7 +16,7 @@ import { t } from "./i18n";
 import { building, showLoading } from "./toasts";
 import { SvgObject } from "./engine-widgets";
 import { loadSvgManifest, mountSvgPage, unmountSvgPage } from "./svg-pages";
-import { applyShown, flash, initSlideTypes, initTodoMask, isTodoMasked, removeHidden, toggleTodoMask } from "./slide-types";
+import { applyShown, flash, initSlideTypes, initTodoMask, isPresenting, isTodoMasked, removeHidden, setDeckTypesClick, showDeckTypes, showSlideType, toggleTodoMask, typesOf } from "./slide-types";
 
 showLoading();
 
@@ -203,6 +203,8 @@ deck = new Reveal({
 });
 deck.on("ready", (e: any) => renderAround(e.currentSlide));
 deck.on("slidechanged", (e: any) => renderAround(e.currentSlide));
+// authoring mode: the current slide's types, top right (slide-types.ts)
+for (const ev of ["ready", "slidechanged"]) deck.on(ev, (e: any) => showSlideType(e.currentSlide));
 deck.on("overviewshown", showOverview);
 deck.on("overviewhidden", hideOverview);
 for (const ev of ["fragmentshown", "fragmenthidden", "slidechanged", "ready"]) deck.on(ev, updateWidgets);
@@ -213,9 +215,13 @@ initMorph(deck, document.body.dataset.version!);
 // ------------------------------------------------- outline: T, E, shift-E
 let outline: Outline = JSON.parse(document.getElementById("deck-outline")!.textContent!);
 let outlineIndex = index(outline);
+// presentation mode's icons: every slide type of the deck, shown or not
+const deckTypes = () => showDeckTypes([...new Set(outlineIndex.order.flatMap((n) => typesOf(n as any)))]);
+deckTypes();
 const setOutline = (o: Outline) => {
   outline = o;
   outlineIndex = index(o);
+  deckTypes();
 };
 
 /** Show leaf slide `g` (at fragment `f`). */
@@ -257,6 +263,9 @@ function openPanel(content: React.ReactElement) {
   panel.render(content);
 }
 
+// a click on the authoring mode's icons: the slide types to show
+setDeckTypesClick(() => panelOpen || openPanel(<TypesDialog outline={outline} onTypes={applyShown} onClose={closePanel} />));
+
 // H: the authoring documentation, in the dev server (as in slide-app). A Reveal
 // binding, since Reveal's own H (previous slide) would run first otherwise.
 if (outline.root)
@@ -284,7 +293,9 @@ window.addEventListener("keydown", (e) => {
     );
   } else if (e.key === "m" || e.key === "M") {
     e.preventDefault();
-    flash(toggleTodoMask() ? t("todo.hidden") : t("todo.shown"));
+    // dev server: presentation mode (slide-types.ts)
+    const on = toggleTodoMask();
+    flash(document.body.dataset.dev === "true" ? t(isPresenting() ? "present.on" : "present.off") : t(on ? "todo.hidden" : "todo.shown"));
   } else if (e.key === "H" && e.shiftKey) {
     // shift-H: back to the course index, the parent of the deck's directory
     // (a deck served alone, at the root, has none)
@@ -381,6 +392,7 @@ async function applyUpdate(msg: Extract<DevMsg, { type: "update" }>) {
     document.querySelector(".reveal .slides")!.replaceChildren(...fresh.children);
     deck.sync();
     goTo(target, f);
+    showSlideType(deck.getCurrentSlide());
   } else {
     // Same structure: the mounted pages take their new SVG (a page whose
     // hash did not change is left as it is; the others are mounted lazily)
