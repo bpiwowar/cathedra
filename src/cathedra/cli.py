@@ -275,6 +275,7 @@ def check(
     (Touying reports a slide past the canvas as a warning), and when plain
     `typst compile` could not compile it from a clone (docs/building.md)."""
     from .engine import DeckCompiler
+    from .outline import brief_errors
     from .standalone import plain_problems
 
     c = course()
@@ -283,9 +284,18 @@ def check(
 
     def one(f: Path):
         comp = DeckCompiler(c, f).compile()
+        problems = plain_problems(c, f)
         if comp.ok:
             (out / f"{f.stem}.pdf").write_bytes(comp.pdf())
-        return comp, plain_problems(c, f)
+            # as a handout too (`is-handout` code paths): the course index
+            # compiles the decks' outlines that way
+            handout = DeckCompiler(c, f, {"handout": "1"}).compile()
+            if not handout.ok:
+                problems = problems + [
+                    f"{c.rel(f)} does not compile as a handout: {line}"
+                    for line in brief_errors(handout.errors)
+                ]
+        return comp, problems
 
     t0 = time.perf_counter()
     with ThreadPoolExecutor(jobs or min(8, os.cpu_count() or 4)) as ex:
@@ -315,7 +325,7 @@ def check(
     took = time.perf_counter() - t0
     if status == 0:
         print(
-            f"check: all decks compile (also as plain typst), no overflow ({took:.1f} s)"
+            f"check: all decks compile (also as plain typst and as handouts), no overflow ({took:.1f} s)"
         )
     else:
         print(f"check: FAILED ({took:.1f} s)")

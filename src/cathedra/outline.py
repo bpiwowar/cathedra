@@ -490,6 +490,32 @@ def fmt_minutes(minutes: float) -> str:
 
 
 # -------------------------------------------------------------------- CLI
+def brief_errors(errors: list, limit: int = 5) -> list[str]:
+    """`errors` (engine Diagnostics), one line each, with the place in the
+    course's sources nearest to it (the first of its trace outside packages,
+    else where it is: the trace of an error in a cetz canvas stops in cetz).
+    Once per message, its parenthesised details aside (an error in a figure
+    repeats on each of its steps)."""
+    lines: list[str] = []
+    seen: set = set()
+    for e in errors:
+        locs = e.locations
+        loc = next((x for x in locs if not x.name.startswith("@")), None)
+        loc = loc or (locs[0] if locs else None)
+        where = f"{loc.name}:{loc.line}:{loc.column}" if loc else ""
+        message = e.message.strip().splitlines()[0] if e.message.strip() else ""
+        key = (where, re.sub(r"\(.*", "", message))
+        if key in seen:
+            continue
+        seen.add(key)
+        if len(message) > 160:
+            message = message[:157] + "…"
+        lines.append(f"{where}: {message}" if where else message)
+    if len(lines) > limit:
+        lines = lines[:limit] + [f"… and {len(lines) - limit} more"]
+    return lines
+
+
 def compile_outlines(course: Course, decks: list[dict], jobs: int = 0) -> list[tuple]:
     """The outlines of `decks` ([{id, file, title?…}]), compiled as handouts
     (`handout=1`: one page per slide instead of one per step, the same
@@ -504,9 +530,12 @@ def compile_outlines(course: Course, decks: list[dict], jobs: int = 0) -> list[t
         comp = DeckCompiler(course, d["file"], {"handout": "1"}).compile()
         if not comp.ok:
             print(
-                f"{d['id']}: does not compile (`cathedra build {course.rel(d['file'])}` shows why)",
+                f"{d['id']}: does not compile as a handout"
+                f" (`cathedra pdf --handout {course.rel(d['file'])}` shows all)",
                 file=sys.stderr,
             )
+            for line in brief_errors(comp.errors):
+                print(f"  {line}", file=sys.stderr)
             return None
         _, outline = deck_structure(
             course,
