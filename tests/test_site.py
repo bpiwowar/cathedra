@@ -73,3 +73,12 @@ def test_site_decks_option_leaves_deck_arguments_alone():
     for cmd in ("snapshots", "pdf", "check"):
         r = runner.invoke(app, [cmd, "--help"])
         assert r.exit_code == 0 and "decks..." in r.output, (cmd, r.output)
+
+
+def test_edit_url_links_a_schedule_file_in_vscode(tmp_path, monkeypatch):
+    from cathedra.site_pages import edit_url
+
+    monkeypatch.setenv("SLIDES_SCHEDULE", str(tmp_path / "course.yaml"))
+    target = (tmp_path / "sources" / "a.py").resolve().as_posix()
+    assert edit_url("sources/a.py") == f"vscode://file{target}:1"
+    assert edit_url("sources/a.py", 12).endswith("a.py:12")

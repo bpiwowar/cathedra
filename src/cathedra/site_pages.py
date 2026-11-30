@@ -28,7 +28,10 @@ from the page. Data files in `.md` / `.html` / `.txt` are text, as is
 down). `cathedra/index.html` is the default index (blocks `head`,
 `style`, `title`, `lecture`, `lecture_extra`, `after_lectures`, `scripts`):
 a course's `index.html` extends it. Filter `index_by(key)`: a list of
-mappings as a mapping by that key.
+mappings as a mapping by that key. `edit_url(path, line=1)`: a file from the
+schedule's directory, as a link opening it in VS Code — on a page served
+live (the course server) only, "" otherwise: e.g.
+`{% if edit_url(f) %}<a href="{{ edit_url(f) }}">edit</a>{% endif %}`.
 """
 
 from __future__ import annotations
@@ -301,9 +304,16 @@ def render_pages(
             **base,
             "page": p,
             "url": lambda target, _o=page_out: relurl(target, _o),
+            "edit_url": edit_url if live else lambda rel, line=1: "",
         }
         out[page_out] = env.get_template(p["template"]).render(ctx)
     return out
+
+
+def edit_url(rel: str, line: int = 1) -> str:
+    """`rel` (from the schedule's directory) as a VS Code link to its line."""
+    target = (schedule_dir() / rel).resolve().as_posix()
+    return f"vscode://file/{target.lstrip('/')}:{max(int(line), 1)}"
 
 
 def write_pages(course, sched: dict, out: Path, outline_of: dict, **kw) -> None:
