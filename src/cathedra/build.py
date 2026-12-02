@@ -33,7 +33,7 @@ from pathlib import Path
 from . import outline as outline_mod
 from .outline import slug  # noqa: F401 (re-exported)
 from .apidoc import api_markdown
-from .engine import Compilation, DeckCompiler, Pages
+from .engine import Compilation, DeckCompiler, Pages, evict_cache
 from .paths import VIEWER, Course, deck_title, doc_files
 from .webfonts import font_css
 from .widgets import build_widgets, widgets_entry
@@ -228,6 +228,16 @@ class DeckBuild:
 
     # ------------------------------------------------------------ the build
     def build(self) -> BuildResult:
+        try:
+            return self._build()
+        finally:
+            # Typst's memoized results this build did not use: the next
+            # (incremental) build only needs this one's; kept, they would add
+            # up build after build (a deck's worth each, for an edit that
+            # reaches every page)
+            evict_cache(1)
+
+    def _build(self) -> BuildResult:
         t0 = time.perf_counter()
         comp = self.compiler.compile()
         self.last = comp
