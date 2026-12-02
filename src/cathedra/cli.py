@@ -645,6 +645,13 @@ def site_serve(
     dev: Annotated[
         bool, typer.Option(help="the dev site (with the `dev: true` decks)")
     ] = False,
+    idle: Annotated[
+        float,
+        typer.Option(
+            help="stop a deck's dev server once none of its pages has been "
+            "open for that many seconds (0: never)"
+        ),
+    ] = 300,
 ) -> None:
     """Dev server of the whole course: index + its decks (production or dev)."""
     from .course_server import serve_course
@@ -657,6 +664,7 @@ def site_serve(
         dev,
         decks,
         url,
+        idle,
     )
 
 

@@ -10,6 +10,11 @@ dev server (`cathedra serve --socket=<out>/<id>.sock`), started on its
 first request and proxied; other files from the static directories, in
 order.
 
+A deck server this server started is stopped once no request to its deck has
+been open for `idle` seconds (0: never), to free its memory: an open deck
+page keeps its live-reload stream (/events) open, so this is when no page of
+the deck has been open for that long. It starts again on the next request.
+
 When cathedra's own code changes, the server restarts (with the deck servers
 it started): a long-running server would otherwise keep serving what the old
 code computed (say, links in an older format). Not while cathedra's `.wip`
@@ -65,14 +70,20 @@ class CourseServer:
         dev: bool = False,
         decks: str = "",
         site_url: str = "",
+        idle: float = 300,
     ):
+        self.idle = idle
+        # requests to each deck being served (its /events streams included)
+        self.active: dict[str, int] = {}
+        self.idlers: dict[str, asyncio.TimerHandle] = {}
         self.course = course
         self.dev = dev
         self.statics = [s.resolve() for s in statics]
         self.decks = decks.strip("/")
         self.site_url = site_url
         self.sockets = sockets.resolve()
-        self.children: list[subprocess.Popen] = []
+        # the deck servers this server started (one started by hand is left alone)
+        self.children: dict[str, subprocess.Popen] = {}
         self.starting: dict[str, asyncio.Task] = {}
         self.cached: tuple[float, dict[str, str]] | None = None
         self.listeners: set[asyncio.Queue] = set()
@@ -118,7 +129,7 @@ class CourseServer:
             cwd=self.course.root,
             start_new_session=True,  # own group: stopped as a whole
         )
-        self.children.append(child)
+        self.children[deck] = child
         for _ in range(600):
             if await self.up(socket):
                 return
@@ -126,6 +137,49 @@ class CourseServer:
                 raise RuntimeError(f"the dev server of {deck} stopped (see above)")
             await asyncio.sleep(0.2)
         raise RuntimeError(f"the dev server of {deck} did not start")
+
+    def enter(self, deck: str) -> None:
+        self.active[deck] = self.active.get(deck, 0) + 1
+        if h := self.idlers.pop(deck, None):
+            h.cancel()
+
+    def leave(self, deck: str) -> None:
+        self.active[deck] -= 1
+        if self.active[deck] == 0 and self.idle > 0 and deck in self.children:
+            loop = asyncio.get_running_loop()
+            self.idlers[deck] = loop.call_later(self.idle, self.reap, deck)
+
+    def reap(self, deck: str) -> None:
+        """Stops the server of a deck no longer viewed."""
+        self.idlers.pop(deck, None)
+        if self.active.get(deck) or deck not in self.children:
+            return
+        print(  # noqa: T201
+            f"[site] {deck} not viewed for {self.idle:g}s: stopping its dev server",
+            flush=True,
+        )
+        self.starting.pop(deck, None)
+        self.halt(self.children.pop(deck))
+
+    @staticmethod
+    def halt(child: subprocess.Popen) -> None:
+        try:
+            os.killpg(child.pid, signal.SIGTERM)
+        except OSError:
+            pass
+        # reaped in a thread: the event loop goes on serving
+        asyncio.get_running_loop().run_in_executor(None, CourseServer.wait, child)
+
+    @staticmethod
+    def wait(child: subprocess.Popen) -> None:
+        try:
+            child.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(child.pid, signal.SIGKILL)
+            except OSError:
+                pass
+            child.wait()
 
     def newest(self) -> float:
         t = 0.0
@@ -226,26 +280,11 @@ class CourseServer:
         if deck and deck in self.ids():
             if inner == deck:
                 raise web.HTTPMovedPermanently(f"/{prefix}{deck}/")
-            if (
-                deck not in self.starting
-                or self.starting[deck].done()
-                and self.starting[deck].exception()
-            ):
-                self.starting[deck] = asyncio.create_task(self.start(deck))
+            self.enter(deck)
             try:
-                await self.starting[deck]
-                for _ in range(
-                    300
-                ):  # a deck server restarting has no socket for a while
-                    if self.socket_of(deck).exists():
-                        break
-                    await asyncio.sleep(0.2)
-            except RuntimeError as e:
-                self.starting.pop(deck, None)
-                return web.Response(status=502, text=f"{e}\n")
-            return await self.proxy(
-                request, deck, request.path_qs[len(prefix) + len(deck) + 1 :] or "/"
-            )
+                return await self.serve_deck(request, deck, prefix)
+            finally:
+                self.leave(deck)
         # a static directory holds the site (pages, decks' directory) or the
         # decks' directory alone (STATIC)
         for d in self.statics:
@@ -254,6 +293,29 @@ class CourseServer:
                 if f.is_relative_to(d) and f.is_file():
                     return web.FileResponse(f)
         return web.Response(status=404, text="not found\n")
+
+    async def serve_deck(
+        self, request: web.Request, deck: str, prefix: str
+    ) -> web.StreamResponse:
+        """A request to a deck, proxied to its dev server (started if needed)."""
+        if (
+            deck not in self.starting
+            or self.starting[deck].done()
+            and self.starting[deck].exception()
+        ):
+            self.starting[deck] = asyncio.create_task(self.start(deck))
+        try:
+            await self.starting[deck]
+            for _ in range(300):  # a deck server restarting has no socket for a while
+                if self.socket_of(deck).exists():
+                    break
+                await asyncio.sleep(0.2)
+        except RuntimeError as e:
+            self.starting.pop(deck, None)
+            return web.Response(status=502, text=f"{e}\n")
+        return await self.proxy(
+            request, deck, request.path_qs[len(prefix) + len(deck) + 1 :] or "/"
+        )
 
     async def proxy(
         self, request: web.Request, deck: str, path: str
@@ -294,23 +356,30 @@ class CourseServer:
             await session.close()
 
     def stop(self) -> None:
-        for c in self.children:
+        for h in self.idlers.values():
+            h.cancel()
+        self.idlers = {}
+        for c in self.children.values():
             try:
                 os.killpg(c.pid, signal.SIGTERM)
             except OSError:
                 pass
-        for c in self.children:  # gone (and their sockets) before a restart
+        for c in self.children.values():  # gone (and their sockets) before a restart
             try:
                 c.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 pass
-        self.children = []
+        self.children = {}
 
 
 async def _run(server: CourseServer, port: int) -> None:
     app = web.Application()
     app.router.add_route("*", "/{path:.*}", server.handle)
-    runner = web.AppRunner(app, handle_signals=False, shutdown_timeout=0.5)
+    # handler_cancellation: a closed page ends its proxied /events stream (which
+    # sends nothing until a reload), so that its deck can be seen as idle
+    runner = web.AppRunner(
+        app, handle_signals=False, shutdown_timeout=0.5, handler_cancellation=True
+    )
     await runner.setup()
     await web.TCPSite(runner, "localhost", port).start()
     print(  # noqa: T201
@@ -338,8 +407,9 @@ def serve_course(
     dev: bool = False,
     decks: str = "",
     site_url: str = "",
+    idle: float = 300,
 ) -> None:
-    server = CourseServer(course, statics, sockets, dev, decks, site_url)
+    server = CourseServer(course, statics, sockets, dev, decks, site_url, idle)
     try:
         asyncio.run(_run(server, port))
     finally:

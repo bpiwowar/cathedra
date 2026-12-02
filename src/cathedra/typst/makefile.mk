@@ -110,6 +110,8 @@ DEPLOY_PDF      ?= yes
 ZIP_OUT         ?= $(DESTDIR).zip
 #@option COURSE_PORT port of `make serve-course` / `make serve-dev` (index + decks)
 COURSE_PORT     ?= 9010
+#@option COURSE_IDLE seconds after which serve-course / serve-dev stop the dev server of a deck no page of which is open (0: never)
+COURSE_IDLE     ?= 300
 
 TS       := $(CATHEDRA)
 # the engine's directory in the course: cathedra (a submodule or a link), or
@@ -427,15 +429,16 @@ zip: site
 
 # The whole course: the pages (the index on /), each deck's own dev server
 # (live reload, E…) started on its first request under /[SITE_DECKS/]<id>/
-# (socket $(OUT)/<id>.sock); other files from STATIC, then the site (its
+# (socket $(OUT)/<id>.sock), stopped once none of its pages has been open
+# for COURSE_IDLE seconds; other files from STATIC, then the site (its
 # pdf/). Only what the production site lists: no `dev: true` entry
 # (serve-dev: the dev site).
 serve-course: $(GEN) | site-data
-	$(SITE) serve --port=$(COURSE_PORT) --sockets=$(OUT) $(SITE_FLAGS) $(if $(SITE_URL),--url=$(SITE_URL)) --static=$(DESTDIR)
+	$(SITE) serve --port=$(COURSE_PORT) --idle=$(COURSE_IDLE) --sockets=$(OUT) $(SITE_FLAGS) $(if $(SITE_URL),--url=$(SITE_URL)) --static=$(DESTDIR)
 
 # serve-course for the dev site: the `dev: true` entries too
 serve-dev: $(GEN) | site-data
-	$(SITE) serve --dev --port=$(COURSE_PORT) --sockets=$(OUT) $(SITE_FLAGS) $(if $(SITE_URL_DEV),--url=$(SITE_URL_DEV)) --static=$(DESTDIR_DEV) --static=$(DESTDIR)
+	$(SITE) serve --dev --port=$(COURSE_PORT) --idle=$(COURSE_IDLE) --sockets=$(OUT) $(SITE_FLAGS) $(if $(SITE_URL_DEV),--url=$(SITE_URL_DEV)) --static=$(DESTDIR_DEV) --static=$(DESTDIR)
 
 clean:
 	rm -rf $(OUT) .cache/widgets .cache/images/raw
