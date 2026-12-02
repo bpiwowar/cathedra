@@ -50,7 +50,7 @@ The dev server (`make serve`) is made for writing:
 - **Overflow.** **O** lists the slides whose content overflows; from there you
   can go to a slide or edit its source. An overflowing step has a red bar
   with the excess height, and `make check` fails on any overflow.
-- **Placing labels with the mouse.** **shift-O** lets you drag an
+- **Placing labels with the mouse.** **shift-M** lets you drag an
   annotation's label (`#annot`) into place and resize it. The position is
   written back into the source (`dx:`, `dy:`, `width:`).
 - **Finding a slide.** **T** opens the structure browser: sections, slides,
@@ -159,7 +159,7 @@ without the rebuilt bundle. Releases: a GitHub release publishes the wheels
 - [Slide types and todo markers](docs/slide-types.md)
 - [Figures](docs/figures.md): figures in steps, coloured vectors, handouts
 - [Element annotations](docs/annotations.md): `#mark` / `#annot`, labels on
-  part of a formula or text, moved with shift-O
+  part of a formula or text, moved with shift-M
 - [Interactive widgets](docs/widgets.md): React components in a slide
 - [The viewer](docs/viewer.md): keys, structure browser, live reload, editing
 - [Building and checking](docs/building.md): make targets and options, PDFs, outline,

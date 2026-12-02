@@ -6,9 +6,11 @@ and `built` (around each rebuild: the viewer's spinner), `errors`,
 `update` ({version, changed pages, skeleton?, layout, outline}), `goto`
 (a slide, from VS Code) and `reload` (new widget code). Other routes:
 
-- POST /annot {page, key, values}: shift-O wrote an annotation's place;
+- POST /annot {page, key, values}: shift-M wrote an annotation's place;
 - POST /work {g, state, note?}: a slide's work state (#todo / #to-check /
   none, work.py), from the viewer (click on the note, shift-W, W then S);
+- POST /option {overflow}: Touying's overflow check on or off (shift-O),
+  then a full rebuild;
 - GET /goto?file=<path>&line=<n>: move the open decks to that slide;
 - everything else: the files of out/<deck>/ (no caching).
 
@@ -50,6 +52,9 @@ class DevServer:
         # origin changes)
         self.images_failed: dict[str, str] = {}
         self.deck = DeckBuild(course, deck, out, dev=True, serve=True)
+        # Touying's overflow check, costly: on with OVERFLOW (the Makefile),
+        # then shift-O in the viewer (POST /option)
+        self.deck.set_touying_overflow(os.environ.get("CATHEDRA_OVERFLOW") == "1")
         self.boot = str(uuid.uuid4())
         self.clients: set[asyncio.Queue] = set()
         self.last_errors: dict | None = None
@@ -73,7 +78,14 @@ class DevServer:
         q: asyncio.Queue = asyncio.Queue()
         self.clients.add(q)
         try:
-            await self._write(resp, {"type": "hello", "boot": self.boot})
+            await self._write(
+                resp,
+                {
+                    "type": "hello",
+                    "boot": self.boot,
+                    "overflow": self.deck.touying_overflow,
+                },
+            )
             if self.last_errors:
                 await self._write(resp, self.last_errors)
             while True:
@@ -111,6 +123,19 @@ class DevServer:
         except Exception as e:  # the viewer shows the message
             r = {"error": str(e)}
         return web.json_response(r, status=400 if "error" in r else 200)
+
+    async def option(self, request: web.Request) -> web.Response:
+        """Shift-O in the viewer: Touying's overflow check on or off
+        (`{"overflow": bool}`), then a (full) rebuild."""
+        try:
+            on = bool((await request.json())["overflow"])
+        except Exception as e:
+            return web.json_response({"error": str(e)}, status=400)
+        async with self.lock:  # not during a build
+            self.deck.set_touying_overflow(on)
+        self.send({"type": "option", "overflow": on})
+        asyncio.create_task(self.rebuild())
+        return web.json_response({"overflow": on})
 
     async def goto(self, request: web.Request) -> web.Response:
         file = request.query.get("file", "")
@@ -241,6 +266,7 @@ async def _serve(server: DevServer, port: int | None, socket: str | None) -> Non
     app.router.add_get("/events", server.events)
     app.router.add_post("/annot", server.annot)
     app.router.add_post("/work", server.work)
+    app.router.add_post("/option", server.option)
     app.router.add_get("/goto", server.goto)
     app.router.add_get("/{path:.*}", server.static)
     runner = web.AppRunner(app, handle_signals=False, shutdown_timeout=0.5)

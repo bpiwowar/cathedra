@@ -45,7 +45,9 @@
   let self = utils.merge-dicts(self, config-page(header: header, footer: footer), config-common(
     subslide-preamble: self.store.subslide-preamble,
   ))
-  touying-slide(self: self, config: config, repeat: repeat, setting: setting, composer: composer, ..bodies)
+  // the overflow markers around the content (lib/slides.typ)
+  let setting-with-markers = body => overflow-markers(setting(body))
+  touying-slide(self: self, config: config, repeat: repeat, setting: setting-with-markers, composer: composer, ..bodies)
 })
 
 #let new-section-slide(config: (:), level: 1, body) = touying-slide-wrapper(self => {
@@ -229,6 +231,9 @@
         zero-margin-header: false,
         zero-margin-footer: false,
         breakable: false,
+        // Touying's overflow check, costly: `--input overflow=1` only (the
+        // overflow markers find most overflows at no cost, lib/slides.typ)
+        detect-overflow: touying-overflow-check,
         // `--input handout=1`: the last step of each slide only
         handout: is-handout,
       ),

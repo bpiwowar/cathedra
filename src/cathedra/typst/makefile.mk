@@ -34,11 +34,17 @@
 #   ZOTERO           ZOTERO=1: the local Zotero app completes the .bib with the
 #                    references cited by DOI / URL, and gives the dev links
 #                    (lib/zotero.json); see docs/citations.md
+#   OVERFLOW         OVERFLOW=1: Touying's overflow check too (costly; also
+#                    sees a content too wide), for `make check` and the dev
+#                    servers (shift-O turns it on or off in one)
+#   STRICT           STRICT=1: `make check` fails on overflowing slides
 
 #@option BIB the Zotero / Better BibTeX bibliography (required) {set by the course}
 #@option SOCKET serve on this Unix socket instead of PORT {none}
 #@option DEV DEV=1: `make html` builds for the author (E opens the sources, references link to Zotero) {unset}
 #@option ZOTERO ZOTERO=1: the local Zotero app fetches the references cited by DOI / URL into the .bib, and gives the dev links {unset}
+#@option OVERFLOW OVERFLOW=1: Touying's overflow check too (costly; also sees a content too wide), for check and the dev servers {unset}
+#@option STRICT STRICT=1: `make check` fails on overflowing slides {unset}
 TYPST_APP       := $(patsubst %/,%,$(dir $(lastword $(MAKEFILE_LIST))))
 # the checkout of cathedra this file is in, if any (textually: TYPST_APP may
 # be a link)
@@ -143,7 +149,8 @@ Build the decks
   clean           remove $(OUT)/
 
 Check
-  check           compile every deck, fail on errors or overflowing slides
+  check           compile every deck, fail on errors; report overflowing
+                  slides (STRICT=1: fail on them; OVERFLOW=1: Touying's check)
   live-test       browser checks of the viewer (cathedra[browser], pytest)
 
 Images and media
@@ -231,6 +238,8 @@ SYNC_FLAGS = $(if $(filter 1 yes true,$(ZOTERO)),--zotero --src=$(SRC))
 # With ZOTERO, the dev servers (`make serve`, and those `serve-course` /
 # `serve-dev` start) fetch the references cited while editing, as they come
 export CATHEDRA_ZOTERO_BIB := $(if $(filter 1 yes true,$(ZOTERO)),$(BIB))
+# With OVERFLOW, the dev servers start with Touying's overflow check on
+export CATHEDRA_OVERFLOW := $(if $(filter 1 yes true,$(OVERFLOW)),1)
 lib/refs-links.json: $(BIB) $(if $(filter 1 yes true,$(ZOTERO)),ALWAYS)
 	$(TS) sync $(SYNC_FLAGS) $(BIB)
 
@@ -277,9 +286,10 @@ pdf: $(GEN) images snapshots check-version
 handout: $(GEN) images snapshots
 	@$(TS) pdf --handout --out=$(OUT) $(foreach d,$(DECKS),$(call deck-file,$(d)))
 
-# Touying reports a slide past the canvas as a warning ("overflow"): an error here.
+# Overflowing slides are reported (the overflow markers; with OVERFLOW,
+# Touying's check too); an error with STRICT.
 check: $(GEN)
-	@$(TS) check --out=$(OUT) $(foreach d,$(DECKS),$(call deck-file,$(d)))
+	@$(TS) check --out=$(OUT) $(if $(filter 1 yes true,$(STRICT)),--strict) $(if $(filter 1 yes true,$(OVERFLOW)),--touying-overflow) $(foreach d,$(DECKS),$(call deck-file,$(d)))
 
 convert: $(GEN)
 	@test -n "$(MODULE)$(LECTURE)" || { echo "usage: make convert MODULE=<topic>[/<file>] | LECTURE=<id>"; exit 2; }

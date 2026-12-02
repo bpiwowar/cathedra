@@ -43,7 +43,7 @@ feature (see [Markers in the converted course](#markers-in-the-converted-course)
 | MDX feature | Typst status | Effort / idea |
 |---|---|---|
 | Speaker view (Reveal notes plugin, **S**: timer, next slide) (`src/index.ts`) | **missing**: no notes plugin in `typst/src/main.tsx`, and no way to write notes | M: see [plan](#speaker-notes-and-the-speaker-view-m-12-days) |
-| Overlay editor, **shift-O**: draws an annotation or overlay box on the slide and gives its coordinates (`src/overlay-editor.ts`, `docs/annotations.md`) | **partial**: shift-O moves and resizes an `#annot` label and writes `dx`/`dy`/`width` into the source (dev server); image overlays (`#overlay`) are not editable with it | S: shift-O for `#overlay` shapes |
+| Overlay editor, **shift-M**: draws an annotation or overlay box on the slide and gives its coordinates (`src/overlay-editor.ts`, `docs/annotations.md`) | **partial**: shift-M moves and resizes an `#annot` label and writes `dx`/`dy`/`width` into the source (dev server); image overlays (`#overlay`) are not editable with it | S: shift-M for `#overlay` shapes |
 | **Z**: opens the Zotero item(s) behind the slide's figures and citations, with a picker (`src/zotero-links.ts`, `docs/images.md`) | **done**: **Z** (dev server) takes the `zotero://` links of the step shown (`origin` images, `#reference` icons), always gives a picker (`src/zotero.ts`, `docs/viewer.md`) | — |
 | Overflow scanner, **O**: lists the slides that overflow, with an edit link (`src/overflow-overlay.ts`, `docs/overflow.md`) | **done**: **O** lists Touying's overflow warnings (`outline.overflows`, from `build.mjs`) per slide, go / edit; a notification gives the count in the dev server; `make check` fails on them. Reveal's O (overview) stays on Esc | — |
 | Print preview, **shift-P** (`?pdf&preview`) (`docs/pdf.md`) | **different**: the PDF is the source of the pages; `make pdf` / `make handout` | — |
@@ -179,7 +179,7 @@ makefile (`DESTDIR`, `DEPLOY_DEST`, `DEPLOY_PDF`, `PRACTICAL_MANIFEST`,
 - **Overlays** (`<Overlay>`, `<CircleOverlay>`, `<RectOverlay>`; unused by
   this course): `#overlay(img, (circle(x: 30%, y: 40%, r: 5%, step: 2),
   rect(…)))`, `place` in a `box` of the image's size, steps through `#frag`;
-  shift-O could move them like `#annot` labels (`AnnotEditor.tsx`).
+  shift-M could move them like `#annot` labels (`AnnotEditor.tsx`).
 
 ### Tooling (done)
 

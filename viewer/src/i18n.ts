@@ -120,6 +120,9 @@ const en: Table = {
   "dev.errorsHelp": "Click a place to open it in VS Code · ⏎ the first one · Esc close",
   "dev.fixed": "Typst: compiles again",
   "dev.overflows": "{n} slide(s) overflow (O)",
+  "overflow.touying.on": "Touying's overflow check on (also content too wide): rebuilding",
+  "overflow.touying.off": "Touying's overflow check off: rebuilding",
+  "overflow.touying.badge": "overflow check (shift-O)",
 };
 
 const fr: Table = {
@@ -222,6 +225,9 @@ const fr: Table = {
   "dev.errorsHelp": "Un clic sur un emplacement l'ouvre dans VS Code · ⏎ le premier · Échap fermer",
   "dev.fixed": "Typst : compile à nouveau",
   "dev.overflows": "{n} diapositive(s) débordent (O)",
+  "overflow.touying.on": "Vérification de débordement de Touying activée (contenu trop large aussi) : recompilation",
+  "overflow.touying.off": "Vérification de débordement de Touying désactivée : recompilation",
+  "overflow.touying.badge": "vérification de débordement (maj-O)",
 };
 
 const tables: Record<string, Table> = { en, fr };

@@ -270,20 +270,33 @@ def check(
     decks: Decks = None,  # type: ignore[assignment]
     out: Out = Path("out"),
     jobs: Annotated[int, typer.Option("--jobs", "-j")] = 0,
+    strict: Annotated[
+        bool, typer.Option("--strict", help="Fail on overflowing slides too.")
+    ] = False,
+    touying_overflow: Annotated[
+        bool,
+        typer.Option(
+            "--touying-overflow",
+            help="Touying's overflow check too (costly; also sees a content too wide).",
+        ),
+    ] = False,
 ) -> None:
-    """Compile every deck (`OUT/<deck>.pdf`); fail on errors or overflowing slides
-    (Touying reports a slide past the canvas as a warning), and when plain
-    `typst compile` could not compile it from a clone (docs/building.md)."""
+    """Compile every deck (`OUT/<deck>.pdf`); fail on errors, and when plain
+    `typst compile` could not compile it from a clone (docs/building.md).
+    Overflowing slides (overflow.py) are reported; with `--strict`, they fail
+    the check too."""
     from .engine import DeckCompiler
     from .outline import brief_errors
+    from .overflow import MARKER_LABEL, marker_overflows, touying_overflows
     from .standalone import plain_problems
 
     c = course()
     out.mkdir(parents=True, exist_ok=True)
     files = decks_of(c, decks)
+    inputs = {"overflow": "1"} if touying_overflow else {}
 
     def one(f: Path):
-        comp = DeckCompiler(c, f).compile()
+        comp = DeckCompiler(c, f, inputs).compile()
         problems = plain_problems(c, f)
         if comp.ok:
             (out / f"{f.stem}.pdf").write_bytes(comp.pdf())
@@ -312,20 +325,37 @@ def check(
     for problem in api_problems(deps):
         print(f"error: {problem}")
         status = 1
-    for comp in results:
+    overflowing = 0
+    for f, comp in zip(files, results):
         if not comp.ok:
             status = 1
         for d in comp.diagnostics:
             if "ligature component" in d.text:
                 continue
+            if d.severity == "warning" and "overflow" in d.message.lower():
+                continue  # Touying's: with the markers' below
             # the message and the location, as the make target printed them
             print("\n".join(d.text.split("\n")[:5]))
-            if d.severity == "warning" and "overflow" in d.message.lower():
-                status = 1
+        if comp.ok:
+            found = {
+                **marker_overflows(comp.labels([MARKER_LABEL])[MARKER_LABEL]),
+                **touying_overflows([d.text for d in comp.warnings]),
+            }
+            for msg in found.values():
+                print(f"warning: {c.rel(f)}: {msg}")
+            overflowing += len(found)
     took = time.perf_counter() - t0
+    if overflowing and strict:
+        status = 1
     if status == 0:
+        what = (
+            f"{overflowing} overflowing page(s) (--strict: an error)"
+            if overflowing
+            else "no overflow"
+        )
         print(
-            f"check: all decks compile (also as plain typst and as handouts), no overflow ({took:.1f} s)"
+            "check: all decks compile (also as plain typst and as handouts), "
+            f"{what} ({took:.1f} s)"
         )
     else:
         print(f"check: FAILED ({took:.1f} s)")

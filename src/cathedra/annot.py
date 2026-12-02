@@ -1,7 +1,7 @@
 """Writes a moved element annotation back into its Typst source.
 
 Sets (or adds) `dx:`, `dy:`, `width:` on the `annot("<target>", …)` call.
-Used by the dev server (POST /annot, from the viewer's shift-O editor; see
+Used by the dev server (POST /annot, from the viewer's shift-M editor; see
 docs/annotations.md).
 
 The call is found by its key, the target id (first argument) or its `id:`

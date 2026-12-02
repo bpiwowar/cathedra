@@ -34,6 +34,7 @@ from . import outline as outline_mod
 from .outline import slug  # noqa: F401 (re-exported)
 from .apidoc import api_markdown
 from .engine import Compilation, DeckCompiler, Pages, evict_cache
+from .overflow import MARKER_LABEL, overflows
 from .paths import VIEWER, Course, deck_title, doc_files
 from .webfonts import font_css
 from .widgets import build_widgets, widgets_entry
@@ -46,6 +47,7 @@ LABELS = [
     "annot-box",
     "details-ref",
     "web-fonts",
+    MARKER_LABEL,
 ]
 
 STYLE = """
@@ -73,7 +75,7 @@ STYLE = """
       text-align: justify; text-align-last: justify; white-space: pre; color: transparent; line-height: normal; }
     .typst-svg .tsel::selection, .typst-svg .tsel span::selection { color: transparent; background: #7db9dea0; }
     .typst-svg .pseudo-link { fill: transparent; cursor: pointer; pointer-events: all; }
-    /* dev server: a step that overflows (Touying's warning; extras.tsx) */
+    /* dev server: a step that overflows (overflow.py; extras.tsx) */
     /* a thin stripe; hovering it shows the details */
     .reveal .slides section > .page > .overflow-bar { position: absolute; inset: auto 0 0 0; z-index: 5;
       height: 6px; overflow: hidden; padding: 0 10px; cursor: help; color: transparent;
@@ -115,22 +117,6 @@ def warn(msg: str) -> None:
 def json_dump(value) -> str:
     """JSON as JavaScript's JSON.stringify writes it (compact, UTF-8)."""
     return json.dumps(value, separators=(",", ":"), ensure_ascii=False)
-
-
-def overflows(messages: list[str], groups: list[dict]) -> list[dict]:
-    """Touying's "detecting slide content overflow at page N" warnings ->
-    [{g, page, message}] (g: the slide of that page)."""
-    out: list[dict] = []
-    for text in messages:
-        m = re.search(r"slide content overflow at page (\d+)", text)
-        if not m:
-            continue
-        page = int(m.group(1))
-        g = next((i for i, x in enumerate(groups) if page in x["pages"]), -1)
-        if g >= 0 and not any(o["page"] == page for o in out):
-            msg = re.sub(r"^.*\[touying\] ", "", text, flags=re.S).split("\n")[0]
-            out.append({"g": g, "page": page, "message": msg})
-    return out
 
 
 class PageWriter:
@@ -209,6 +195,7 @@ class DeckBuild:
             inputs["dev"] = "1"
         if not notes:
             inputs["todo"] = "0"
+        self.inputs = inputs
         self.compiler = DeckCompiler(course, self.deck, inputs)
         self.title = deck_title(self.id)
         self.pages = PageWriter(self.out)
@@ -225,6 +212,23 @@ class DeckBuild:
         self.fonts: dict | None = None
         self.fonts_version = ""
         self.last: Compilation | None = None
+
+    @property
+    def touying_overflow(self) -> bool:
+        """Whether Touying's overflow check is on (`--input overflow=1`;
+        costly, and it sees a content too wide: overflow.py)."""
+        return self.inputs.get("overflow") == "1"
+
+    def set_touying_overflow(self, on: bool) -> None:
+        """Turn Touying's overflow check on or off, for the next builds (a
+        new compiler: the next build is a full one)."""
+        if on == self.touying_overflow:
+            return
+        if on:
+            self.inputs["overflow"] = "1"
+        else:
+            self.inputs.pop("overflow", None)
+        self.compiler = DeckCompiler(self.course, self.deck, self.inputs)
 
     # ------------------------------------------------------------ the build
     def build(self) -> BuildResult:
@@ -255,7 +259,9 @@ class DeckBuild:
         groups, outline = outline_mod.deck_structure(
             self.course, structure, meta["details-ref"], self.deck, self.title
         )
-        outline["overflows"] = overflows([d.text for d in comp.warnings], groups)
+        outline["overflows"] = overflows(
+            [d.text for d in comp.warnings], meta[MARKER_LABEL], groups
+        )
         self.outline = outline
 
         nodes, pos, stack_of = outline_mod.layout(outline, len(groups))
@@ -620,7 +626,7 @@ class DeckBuild:
         return {"file": where["file"], "line": line or where["line"], "state": state}
 
     def move_annot(self, page: int, key: str, values: dict) -> dict:
-        """shift-O: the annotation `key` of page `page` was moved: write
+        """shift-M: the annotation `key` of page `page` was moved: write
         `values` ({dx, dy, width?}, Typst lengths) into its #annot call."""
         from .annot import pick_annot_call, set_annot_args
 

@@ -291,7 +291,7 @@ window.addEventListener("keydown", (e) => {
         onClose={closePanel}
       />,
     );
-  } else if (e.key === "m" || e.key === "M") {
+  } else if ((e.key === "m" || e.key === "M") && !e.shiftKey) {
     e.preventDefault();
     // dev server: presentation mode (slide-types.ts)
     const on = toggleTodoMask();
@@ -310,8 +310,19 @@ window.addEventListener("keydown", (e) => {
     e.preventDefault();
     openPanel(<EditChain outline={outline} node={node} onClose={closePanel} />);
   } else if (e.key === "O" && e.shiftKey && document.body.dataset.dev === "true") {
-    // shift-O (dev server): move an annotation's label, written back into the
-    // source (AnnotEditor.tsx, POST annot in build.mjs)
+    // shift-O (dev server): Touying's overflow check on or off (costly; the
+    // overflow markers are always on), then a full rebuild (POST option)
+    e.preventDefault();
+    const on = !touyingOverflow;
+    fetch("option", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ overflow: on }),
+    }).catch((err) => console.error(err));
+    flash(t(on ? "overflow.touying.on" : "overflow.touying.off"));
+  } else if (e.key === "M" && e.shiftKey && document.body.dataset.dev === "true") {
+    // shift-M (dev server): move an annotation's label, written back into the
+    // source (AnnotEditor.tsx, POST annot in serve.py)
     e.preventDefault();
     panelOpen = true;
     deck.configure({ keyboard: false });
@@ -358,7 +369,25 @@ type DevMsg =
   | { type: "reload" }
   | { type: "building" }
   | { type: "built" } // after the build's errors / update, if any
-  | { type: "hello"; boot: string }; // sent on (re)connection: which server
+  | { type: "option"; overflow: boolean } // Touying's overflow check, switched (shift-O)
+  | { type: "hello"; boot: string; overflow?: boolean }; // sent on (re)connection: which server
+
+// Dev server: whether Touying's overflow check is on (shift-O), shown by a
+// badge while it is (rebuilds are slower)
+let touyingOverflow = false;
+function setTouyingOverflow(on: boolean) {
+  touyingOverflow = on;
+  let badge = document.getElementById("overflow-check");
+  if (on && !badge) {
+    badge = document.createElement("div");
+    badge.id = "overflow-check";
+    badge.textContent = t("overflow.touying.badge");
+    badge.style.cssText =
+      "position:fixed;left:8px;bottom:8px;z-index:30;padding:2px 8px;border-radius:4px;" +
+      "font:12px system-ui,sans-serif;background:#b45309;color:#fff;opacity:.85;pointer-events:none";
+    document.body.appendChild(badge);
+  } else if (!on) badge?.remove();
+}
 
 async function applyUpdate(msg: Extract<DevMsg, { type: "update" }>) {
   const t0 = performance.now();
@@ -427,6 +456,7 @@ if (document.body.dataset.dev === "true") {
       // its pages and state may differ from what this page was built from
       if (boot && boot !== msg.boot) location.reload();
       boot = msg.boot;
+      setTouyingOverflow(!!msg.overflow);
       building(false); // a `built` lost with the connection
       devEvent({ type: "connected" });
     } else if (msg.type === "reload") location.reload();
@@ -440,6 +470,7 @@ if (document.body.dataset.dev === "true") {
       devEvent({ type: "errors", errors: msg.errors });
     }
     else if (msg.type === "goto") goTo(msg.g);
+    else if (msg.type === "option") setTouyingOverflow(msg.overflow);
     else queue = queue.then(() => applyUpdate(msg)).catch((err) => console.error(err));
   };
   // The browser reconnects by itself after a dropped connection, but gives

@@ -161,6 +161,49 @@
   (hs.at(i).body, n)
 }
 
+/// Overflow, at no cost: around a slide's content (in Touying's page
+/// container, of fixed height), a marker at the bottom of the room and one
+/// after the content, recording their place on the page; the build reads
+/// them (overflow.py). Content ending below the room overflows. Content
+/// ending exactly at the bottom either fills the room on purpose (a `1fr`
+/// space, a step figure) or overflows: a block that overflows, such as a
+/// list, is cut at the bottom of the room. The elements filling the room
+/// tell which, with a marker before and after them (`fill-markers`): one
+/// with some height means the content fits. Unlike Touying's check
+/// (`--input overflow=1`), no layout is redone; it does not see a content
+/// too wide, nor placed elements.
+//
+// The markers are placed (`place`, no vertical alignment: at the current
+// height of the flow), taking no room and adding no spacing; a bare marker
+// would be put with what follows it.
+#let _position-marker(name, align: left) = place(align, box(width: 0pt, height: 0pt, context [#metadata((
+    page: here().page(),
+    y: here().position().y / 1pt,
+    kind: name,
+  ))<overflow-marker>]))
+#let overflow-markers(body) = {
+  _position-marker("bottom", align: bottom + left)
+  body
+  _position-marker("end")
+}
+/// An element filling the room of the slide (`1fr`), between two markers:
+/// the height it gets, for the overflow markers above.
+#let fill-markers(body) = {
+  _position-marker("fill-start")
+  body
+  _position-marker("fill-end")
+}
+/// `v`, as Typst's, telling the overflow markers the room a fractional
+/// space (`#v(1fr)`) gets. -> content
+#let v(amount, weak: false) = {
+  if type(amount) == fraction { fill-markers(std.v(amount, weak: weak)) } else { std.v(amount, weak: weak) }
+}
+
+/// Touying's overflow check: a page's content laid out again (up to three
+/// times) to compare its size with the room. Costly: off unless
+/// `--input overflow=1` (`make check OVERFLOW=1`, shift-O in the dev server).
+#let touying-overflow-check = sys.inputs.at("overflow", default: "0") == "1"
+
 /// Emitted on every page (via the footer): the logical slide this page belongs
 /// to, its kind (title, section, subsection, slide) and the headings in force.
 /// The web build groups pages with the same `slide` into one Reveal <section>,
@@ -580,7 +623,8 @@
   body,
 ) = {
   [#metadata("sidebar")<sidebar-layout>]
-  grid(
+  // the rest of the slide (for the overflow markers: fill-markers)
+  fill-markers(grid(
     columns: (width, 1fr),
     rows: 1fr,
     column-gutter: gutter,
@@ -598,7 +642,7 @@
       },
     ),
     body,
-  )
+  ))
 }
 /// Whether the current page is a sidebar slide (in a `context`).
 #let has-sidebar() = query(<sidebar-layout>).any(m => m.location().page() == here().page())
@@ -1033,7 +1077,8 @@
   ..captions,
 ) = {
   let cs = captions.pos() + captions.named().values()
-  block(width: 100%, height: 1fr, {
+  // the rest of the slide (for the overflow markers: fill-markers)
+  fill-markers(block(width: 100%, height: 1fr, {
     align(center + top, context {
       // the room of the largest step, at every step: a part appearing at
       // the bottom or the right does not shrink or move the figure. Each
@@ -1068,7 +1113,7 @@
       fig-fit(box(width: size.w, height: size.h, fig(k)), max: max)
     })
     if corner != none { place(bottom + right, corner) }
-  })
+  }))
   if cs.len() > 0 {
     v(gap, weak: true)
     let all = step-captions(start: start, ..captions)
@@ -1358,7 +1403,7 @@
 // above or below the target (or the `avoid` anchors), stacked so that they do
 // not overlap, kept inside the page; `dx`/`dy` pin a label instead. On the
 // web, it also records each label's box (<annot-box>) for the dev server's
-// shift-O editor, which writes `dx`/`dy`/`width` back into the source.
+// shift-M editor, which writes `dx`/`dy`/`width` back into the source.
 
 /// A display formula's marked part keeps the display style: `mark` labels an
 /// inline equation it is given, and inside a block equation that label turns
@@ -1449,7 +1494,7 @@
 #let annot(
   /// The id of the `#mark` it annotates. -> str
   target,
-  /// Tells two annotations of the same target apart (the shift-O editor
+  /// Tells two annotations of the same target apart (the shift-M editor
   /// needs it to find the right one in the source). -> str | none
   id: none,
   /// The step it appears on (a number or a name of `#steps`), 1 = from the
@@ -1471,7 +1516,7 @@
   /// `auto` (natural, at most the size's maximum), a length, or a % of the
   /// page width. -> auto | relative
   width: auto,
-  /// Pins the label: its left edge relative to the target's (the shift-O
+  /// Pins the label: its left edge relative to the target's (the shift-M
   /// editor of the dev server writes it). -> length | none
   dx: none,
   /// Pins the label: its top edge relative to the target's. -> length | none
@@ -1727,7 +1772,7 @@
   }
   for n in nodes {
     at(n.x, n.y, label(n.a, n.w))
-    // the label's box, for the dev server's shift-O editor
+    // the label's box, for the dev server's shift-M editor
     if is-web {
       [#metadata((
           key: n.a.key,

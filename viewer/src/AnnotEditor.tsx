@@ -1,4 +1,4 @@
-// shift-O (dev server): move an element annotation's label, change its width,
+// shift-M (dev server): move an element annotation's label, change its width,
 // and write the result into the Typst source (docs/annotations.md).
 //
 // Two stages, as slide-app's overlay editor (slide-app/src/overlay-editor.ts):
@@ -65,7 +65,7 @@ export async function openAnnotEditor(opts: {
   }
   boxes = boxes.filter((b) => b.page === page);
   if (!pageEl || !boxes.length) {
-    flash("No annotation on this step (shift-O moves #annot labels)");
+    flash("No annotation on this step (shift-M moves #annot labels)");
     opts.onClose();
     return;
   }

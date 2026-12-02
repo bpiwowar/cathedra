@@ -48,10 +48,10 @@ written):
 | `position` | `auto` | `"above"` or `"below"` the target; `auto`: the side with more room (below when `avoid` is given) |
 | `avoid` | the target | an anchor id, or an array of them, the label keeps clear of (their common box) |
 | `width` | `auto` | the label's width: a length, or a % of the page width; `auto`: its natural width, at most the size's maximum (35% of the page for `md`) |
-| `dx`, `dy` | `none` | pin the label: its top-left corner relative to the target's top-left one (shift-O writes them) |
+| `dx`, `dy` | `none` | pin the label: its top-left corner relative to the target's top-left one (shift-M writes them) |
 | `size` | `"md"` | `"sm"`, `"md"`, `"lg"`: text size and maximum width |
 | `border` | `true` | `false`: no frame around the target |
-| `id` | `none` | tells apart two annotations of the same target (shift-O needs it) |
+| `id` | `none` | tells apart two annotations of the same target (shift-M needs it) |
 | `handout` | `auto` | in a handout: `true` shown, `false` not, `auto` the deck setting |
 
 Give the step with `step:`, not by wrapping the annotation in `#frag`: hidden
@@ -91,9 +91,9 @@ out one of several `only:` annotations that would crowd the handout page.
 The deck's `annot-config` replaces the course's settings. A handout does not
 spread the annotations of a crowded slide over several pages.
 
-## Moving a label: shift-O (dev server)
+## Moving a label: shift-M (dev server)
 
-In the dev server (`make serve`), **shift-O** outlines the labels of the step
+In the dev server (`make serve`), **shift-M** outlines the labels of the step
 shown. Hover one (or Tab to it), then press Enter or click it. Drag it into
 place; the handle on its right edge sets its width (arrows nudge it, by 10 with
 shift; + and - change the width). Enter writes `dx:`, `dy:` (and `width:` when
@@ -129,4 +129,4 @@ config-page(foreground: annot-layer())           // draws the annotations
 - A marked text does not break across lines. A marked part of a formula is a
   box, so the spacing around it can differ slightly (e.g. a marked operator).
 - The labels are part of the page: on the web they cannot be selected
-  apart from the page, and shift-O drags a copy of that part of the page.
+  apart from the page, and shift-M drags a copy of that part of the page.

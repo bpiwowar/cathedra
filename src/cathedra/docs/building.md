@@ -12,7 +12,7 @@ section with an exported `HELP_PROJECT` define: a title line, then
 | `make html` | the web decks, `out/<deck>/`: the pages as SVG (`svg/`, `svg.json`), the slide structure, the viewer (see [the viewer](viewer.md#how-the-pages-are-shown)) |
 | `make pdf` | printable PDFs, `out/<deck>.pdf`, one page per step |
 | `make handout` | handouts, `out/<deck>-handout.pdf`: one page per slide, its last step |
-| `make check` | compile every deck; fail on errors, on slides that overflow, and when plain `typst compile` could not compile a deck from a clone (see [below](#without-cathedra)) |
+| `make check` | compile every deck; fail on errors, and when plain `typst compile` could not compile a deck from a clone (see [below](#without-cathedra)); report the slides that overflow (`STRICT=1`: fail on them; `OVERFLOW=1`: Touying's check too, see [overflow](#overflow)) |
 | `make outline` | deck structure, slide counts, time vs the `target` of `course.yaml` |
 | `make outline-slides` | the same, with every slide and its `file:line` |
 | `make duplicates` | the files `#include`d more than once, by one deck or across decks, with where |
@@ -33,6 +33,29 @@ section with an exported `HELP_PROJECT` define: a title line, then
 | `make compute-svg-bb SVG=<paths>` | trim SVGs to their content (`APPLY=1` writes; default `modules common`) |
 | `make install-vscode` | VS Code task *Show slide in Typst deck* and the Tinymist settings (see [course](course.md#vs-code)) |
 | `make open-slide FILE=<f.typ> LINE=<n>` | move the running deck to the slide at that line |
+
+## Overflow
+
+A slide whose content does not fit is found two ways:
+
+- **The overflow markers**, always on and at no cost: cathedra's slide
+  template records where the content ends and where the room ends on each
+  page, and the build compares them. Content ending exactly at the bottom of
+  the room counts as overflowing (Typst cuts an overflowing list or block
+  there), unless an element filling the room on purpose got some height:
+  `#v(1fr)` (cathedra's `v` reports it), a step figure, a sidebar. They do
+  not see a content too wide, nor placed elements (`#place`).
+- **Touying's check**, which lays every page's content out again (up to
+  three times): costly (about half the memory of a deck with many figures),
+  and it also sees a content too wide. Off unless asked for: `--input
+  overflow=1`, `make check OVERFLOW=1`, `make serve OVERFLOW=1` (and
+  `serve-course` / `serve-dev`), or **shift-O** in a dev server's viewer,
+  which turns it on or off for that deck (a full rebuild; a badge shows
+  while it is on).
+
+Both feed the same report: **O** in the viewer, the red bar under an
+overflowing step, and `make check`, which lists them and fails on them with
+`STRICT=1`.
 
 ## The dev server
 
