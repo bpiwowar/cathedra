@@ -1036,14 +1036,36 @@
   block(width: 100%, height: 1fr, {
     align(center + top, context {
       // the room of the largest step, at every step: a part appearing at
-      // the bottom or the right does not shrink or move the figure
+      // the bottom or the right does not shrink or move the figure. Each
+      // step is a page of its own, laid out apart: the first page measures
+      // the steps and records the size (<step-figure-size>), the others read
+      // it, so each step is drawn twice in all, not once per page
       let k = current-step()
       let s = utils.slide-counter.get().first()
+      // this figure among the step figures of its page (a slide may have
+      // several): the same index on every page of the slide
+      let p = here().page()
+      let i = query(selector(<step-figure>).before(here(), inclusive: false))
+        .filter(m => m.location().page() == p)
+        .len()
+      [#metadata((slide: s, i: i))<step-figure>]
       let n = query(<page-marker>).filter(m => m.value.slide == s and m.value.kind == "slide").len()
-      let sizes = range(1, calc.max(k, n) + 1).map(i => measure(fig(i)))
-      let w = calc.max(..sizes.map(m => m.width))
-      let h = calc.max(..sizes.map(m => m.height))
-      fig-fit(box(width: w, height: h, fig(k)), max: max)
+      // the size recorded with the same steps: in the first layout passes,
+      // the steps are not known yet (n = 0), and a size recorded then is
+      // not that of every step. Measured here instead (as on the first
+      // page), the figure is where the next pass will put it: Typst's
+      // layout converges as fast
+      let recorded = query(<step-figure-size>).find(m => (
+        m.value.slide == s and m.value.i == i and m.value.n == n
+      ))
+      let size = if is-handout or k == 1 or recorded == none {
+        let sizes = range(1, calc.max(k, n) + 1).map(j => measure(fig(j)))
+        (w: calc.max(..sizes.map(m => m.width)), h: calc.max(..sizes.map(m => m.height)))
+      } else { (w: recorded.value.w, h: recorded.value.h) }
+      if not is-handout and k == 1 {
+        [#metadata((slide: s, i: i, n: n, w: size.w, h: size.h))<step-figure-size>]
+      }
+      fig-fit(box(width: size.w, height: size.h, fig(k)), max: max)
     })
     if corner != none { place(bottom + right, corner) }
   })

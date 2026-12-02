@@ -40,6 +40,9 @@
 // height 1fr, a figure takes what the rest of the slide leaves
 // (`step-figure`, lib/slides.typ).
 #let fig-fit(body, max: 150%) = layout(size => {
+  // an unbounded height: a measuring pass (Touying's overflow check), where
+  // a scale would only lay the figure out again at a size never shown
+  if size.height.pt() == float.inf { return body }
   let m = measure(body)
   // an empty figure, or a measuring pass (Touying): as is
   if m.width == 0pt or m.height == 0pt { return body }
