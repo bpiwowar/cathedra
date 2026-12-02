@@ -51,7 +51,14 @@ step, the figure drawn from its top left corner: parts appearing at the
 bottom or on the right neither shrink nor move it. A part appearing at the top
 or on the left still shifts the rest (CeTZ grows its canvas there): draw an
 invisible rectangle covering the last step's extent (`rect(…, stroke: none)`),
-which also keeps an `#at-step` figure in place. See the LLM course's `modules/lecture-1/figures/` for
+which also keeps an `#at-step` figure in place.
+
+The room is that of every step drawn (the figure's true extent), measured
+once per slide. `size-from:` takes it from some steps only: a step or an
+array of steps, numbers or names (`size-from: "ffn"`, `size-from: (1, 4)`);
+a step drawn larger than that room then spills over what is around the
+figure. Touying's overflow check (`--input overflow=1`) does not draw the
+figure again: an empty box of its size stands for it there. See the LLM course's `modules/lecture-1/figures/` for
 examples.
 
 ## Morphing between steps (web)

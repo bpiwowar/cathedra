@@ -15,6 +15,8 @@ to in `.slide-app-version` (missing = 1); `make migrate` brings it up to date
   every step; in a handout, above all the captions), with an optional
   `corner:` (e.g. a mini-map); no per-figure scale factor for slides and
   handouts. `fig-fit(body, max: 150%)` (lib/figures.typ): the scaling alone.
+  The figure's room is that of all its steps, measured once per slide;
+  `size-from:` takes it from some steps only (numbers or names).
 - The site's pages are Jinja2 templates (site_pages.py): by default
   cathedra's `index.html` (the decks, their PDFs, synopses and outlines); the
   schedule's `site:` block adds the course's templates (`site.templates`,

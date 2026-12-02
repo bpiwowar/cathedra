@@ -1072,6 +1072,12 @@
   /// Content in the bottom-right corner of the figure's area (a mini-map, a
   /// legend…), so it never covers the captions. -> content | none
   corner: none,
+  /// The steps whose drawings give the figure's room: auto (all of them,
+  /// the figure's true extent), or a step or an array of steps (numbers or
+  /// names, as `#steps`), e.g. `size-from: "ffn"` or `(1, 4)`: a part drawn outside
+  /// their room at another step may cover what is around the figure.
+  /// -> auto | int | str | array
+  size-from: auto,
   /// As `step-captions`: named by step, or in order from `start`.
   /// -> content
   ..captions,
@@ -1103,14 +1109,28 @@
       let recorded = query(<step-figure-size>).find(m => (
         m.value.slide == s and m.value.i == i and m.value.n == n
       ))
+      // the steps giving the room
+      let steps = if size-from == auto { range(1, calc.max(k, n) + 1) } else {
+        (if type(size-from) == array { size-from } else { (size-from,) }).map(step-no)
+      }
+      // measured here, in the context (an error of the figure's in the
+      // first layout passes, a step name not known yet, is not one)
       let size = if is-handout or k == 1 or recorded == none {
-        let sizes = range(1, calc.max(k, n) + 1).map(j => measure(fig(j)))
+        let sizes = steps.map(j => measure(fig(j)))
         (w: calc.max(..sizes.map(m => m.width)), h: calc.max(..sizes.map(m => m.height)))
       } else { (w: recorded.value.w, h: recorded.value.h) }
       if not is-handout and k == 1 {
         [#metadata((slide: s, i: i, n: n, w: size.w, h: size.h))<step-figure-size>]
       }
-      fig-fit(box(width: size.w, height: size.h, fig(k)), max: max)
+      // the figure at this step, built here too (laid out below)
+      let body = box(width: size.w, height: size.h, fig(k))
+      layout(region => {
+        // an unbounded height: Touying's overflow check measuring the slide;
+        // an empty box of the figure's size (unscaled, as `fig-fit` there)
+        // stands for it, the figure is not drawn again
+        if region.height.pt() == float.inf { return box(width: size.w, height: size.h) }
+        fig-fit(body, max: max)
+      })
     })
     if corner != none { place(bottom + right, corner) }
   }))
