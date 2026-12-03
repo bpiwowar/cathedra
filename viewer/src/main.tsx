@@ -2,6 +2,8 @@ import Reveal from "reveal.js";
 import "reveal.js/dist/reveal.css";
 import "reveal.js-plugins/chalkboard/plugin.js"; // sets window.RevealChalkboard
 import "reveal.js-plugins/chalkboard/style.css";
+// the speaker view (S): previews, clock, notes; late or not (speaker.ts)
+import RevealNotes from "reveal.js/plugin/notes/notes.esm.js";
 import React from "react";
 import { createRoot, Root } from "react-dom/client";
 // the course's widgets (widgets.js, built from its widgets/index.ts)
@@ -16,6 +18,8 @@ import { t } from "./i18n";
 import { building, showLoading } from "./toasts";
 import { SvgObject } from "./engine-widgets";
 import { loadSvgManifest, mountSvgPage, unmountSvgPage } from "./svg-pages";
+import { initTiming, isReceiver } from "./timing";
+import { initSpeaker } from "./speaker";
 import { applyShown, flash, initSlideTypes, initTodoMask, isPresenting, isTodoMasked, removeHidden, setDeckTypesClick, showDeckTypes, showSlideType, toggleTodoMask, typesOf } from "./slide-types";
 
 showLoading();
@@ -191,7 +195,7 @@ deck = new Reveal({
   hash: true,
   transition: "none",
   controls: false,
-  plugins: [(window as any).RevealChalkboard],
+  plugins: [(window as any).RevealChalkboard, RevealNotes],
   // @ts-ignore plugin option
   chalkboard: {
     storage: "typst-proto-chalkboard", // sessionStorage: survives JS reloads too
@@ -209,6 +213,8 @@ deck.on("overviewshown", showOverview);
 deck.on("overviewhidden", hideOverview);
 for (const ev of ["fragmentshown", "fragmenthidden", "slidechanged", "ready"]) deck.on(ev, updateWidgets);
 await deck.initialize();
+// ctrl-alt-T: record the time spent on each slide (timing.ts)
+initTiming(deck);
 // animated transitions between the step pages of morphing figures (morph.ts)
 initMorph(deck, document.body.dataset.version!);
 
@@ -347,6 +353,9 @@ if (outline.root)
     if (node?.src && outline.root) openApp(editUrl(outline.root, node.src));
   });
 
+// the speaker view's panel: late or not, against the #target budgets
+initSpeaker(deck, () => outline as any);
+
 // "in detail" slides, O (overflows), Z (Zotero), toasts (extras.tsx)
 initExtras({
   deck,
@@ -440,7 +449,8 @@ async function applyUpdate(msg: Extract<DevMsg, { type: "update" }>) {
   );
 }
 
-if (document.body.dataset.dev === "true") {
+// (not in the speaker view's previews: the main window drives them)
+if (document.body.dataset.dev === "true" && !isReceiver) {
   // one line per error; a click shows them in full (extras.tsx)
   const errorBox = document.getElementById("typst-errors")!;
   errorBox.title = t("dev.errorsClick");

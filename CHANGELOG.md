@@ -10,6 +10,23 @@ to in `.slide-app-version` (missing = 1); `make migrate` brings it up to date
 
 ### Added
 
+- Slide times (docs/timing.md):
+  - **ctrl-alt-T**, in a deck served by cathedra, records the time each slide
+    is on screen into the course's `timings.jsonl` (append-only, locked);
+  - `make timings` / `make timing-apply` (`cathedra timing show|apply`), or
+    the live index page's *write timings*, write the times into the slides
+    as `#timing("<day>", "4m30s")`, one per day the lecture was given;
+  - a slide needs its latest `#timing`, else the estimate: the times of
+    `make outline` and of the index page add them up.
+- `#target("25m")` after a section's heading (the deck's: at the top): the
+  time to spend on it. The budgets are shared down to the slides in
+  proportion to their times, with a warning when parts' targets do not fit
+  their parent's (`make outline`, the build log).
+- Speaker view (**S**, Reveal's notes plugin), with a panel that says whether
+  the talk and its current sections are late against their budgets, and the
+  slide's notes (Touying's `#speaker-note`) and times. The outline carries
+  `timings`, `notes`, `plan` (slides), `target`, `budget` (outline format 3).
+
 - `step-figure(fig, ..captions)` (lib/slides.typ): a step figure and its
   captions, the figure scaled to the space the slide leaves (the same at
   every step; in a handout, above all the captions), with an optional
@@ -36,6 +53,11 @@ to in `.slide-app-version` (missing = 1); `make migrate` brings it up to date
   docs/building.md "What the students get": what each build includes.
 - Data files in `.md` / `.html` / `.txt` are text in the templates; filter
   `markdown(shift=0)`.
+
+### Changed
+
+- `target` (lib/slides.typ), the output's name (`--input target=…`), is now
+  `output-target`: `#target(…)` is the time target.
 
 ### Removed
 

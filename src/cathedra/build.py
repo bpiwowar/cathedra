@@ -35,6 +35,7 @@ from .outline import slug  # noqa: F401 (re-exported)
 from .apidoc import api_markdown
 from .engine import Compilation, DeckCompiler, Pages, evict_cache
 from .overflow import MARKER_LABEL, overflows
+from .timing import fmt_duration
 from .paths import VIEWER, Course, deck_title, doc_files
 from .webfonts import font_css
 from .widgets import build_widgets, widgets_entry
@@ -212,6 +213,7 @@ class DeckBuild:
         self.fonts: dict | None = None
         self.fonts_version = ""
         self.last: Compilation | None = None
+        self.target_warnings: list[str] = []
 
     @property
     def touying_overflow(self) -> bool:
@@ -259,6 +261,16 @@ class DeckBuild:
         groups, outline = outline_mod.deck_structure(
             self.course, structure, meta["details-ref"], self.deck, self.title
         )
+        # the #target budgets, down to the slides (the speaker view)
+        rate, deck_target = self.pacing()
+        target_warnings = outline_mod.allocate(
+            outline, rate, deck_target * 60 if deck_target else None
+        )
+        if target_warnings != self.target_warnings:
+            for w in target_warnings:
+                warn(f"warning: #target: {w}")
+        self.target_warnings = target_warnings
+        outline["targetWarnings"] = target_warnings
         outline["overflows"] = overflows(
             [d.text for d in comp.warnings], meta[MARKER_LABEL], groups
         )
@@ -297,8 +309,9 @@ class DeckBuild:
                 p: g for g, x in enumerate(groups) for p in x["pages"]
             }
 
+        speaker = self._speaker(nodes)
         skeleton, layout = self._skeleton(
-            groups, widgets, ids, types_of, pos, stack_of, level_of
+            groups, widgets, ids, types_of, pos, stack_of, level_of, speaker
         )
         layout_json = json_dump(layout)
 
@@ -362,9 +375,63 @@ class DeckBuild:
         )
         return result
 
-    def _skeleton(self, groups, widgets, ids, types_of, pos, stack_of, level_of):
+    def pacing(self) -> tuple[float, int | None]:
+        """The deck's minutes per slide and its target (minutes, or None),
+        from the schedule (`timePerSlide`, `target`; a #target at the top of
+        the deck wins over the latter)."""
+        from .paths import schedule
+
+        sched = schedule()
+        lec = next(
+            (x for x in sched.get("lectures") or [] if x.get("id") == self.id), {}
+        )
+        rate = next(
+            (
+                v
+                for v in (lec.get("timePerSlide"), sched.get("timePerSlide"))
+                if isinstance(v, (int, float)) and not isinstance(v, bool)
+            ),
+            2,
+        )
+        return rate, outline_mod.parse_duration(lec.get("target"))
+
+    def _speaker(self, nodes: list[dict]) -> dict[int, tuple]:
+        """Per slide, for the speaker view: the time it needs (seconds:
+        outline.slide_time, its latest #timing else the estimate) and its
+        notes (HTML: Touying's speaker notes, then the times measured)."""
+        rate, _ = self.pacing()
+        out: dict[int, tuple] = {}
+        for n in nodes:
+            if n.get("kind") != "slide":
+                continue
+            secs, measured = outline_mod.slide_time(n, rate)
+            parts = [
+                "<p>" + html.escape(x).replace("\n", "<br>") + "</p>"
+                for x in n.get("notes") or []
+            ]
+            if measured:
+                line = [
+                    f"{t['date']}: {fmt_duration(t['seconds'])}"
+                    for t in sorted(n["timings"], key=lambda t: t["date"])
+                ]
+            elif secs:
+                line = [f"estimate {fmt_duration(secs)}"]
+            else:
+                line = ["not timed"]
+            parts.append(
+                '<p class="cathedra-timings">⏱ '
+                + html.escape(" · ".join(line))
+                + "</p>"
+            )
+            out[n["g"]] = (round(secs), "".join(parts))
+        return out
+
+    def _skeleton(
+        self, groups, widgets, ids, types_of, pos, stack_of, level_of, speaker=None
+    ):
         """The <section>s: structure = sections, step pages, widget ids and
         step counts; widget geometry and props are kept apart (layout)."""
+        speaker = speaker or {}
         layout: dict = {}
         seen: dict[str, int] = {}
         sections = []
@@ -410,6 +477,9 @@ class DeckBuild:
             t = f' data-types="{" ".join(types)}"' if types else ""
             if g in level_of:
                 t += f' data-level="{level_of[g]}"'
+            notes = ""
+            if g in speaker:
+                notes = f'\n      <aside class="notes">{speaker[g][1]}</aside>'
             sections.append(
                 # the title's id on an empty element inside the section, not
                 # on it: Reveal writes numeric addresses (#/5/1), and still
@@ -417,6 +487,7 @@ class DeckBuild:
                 f'<section data-g="{g}"{t}>\n      <i id="{ids[g]}" hidden></i>'
                 f"\n      {page_divs}\n      "
                 + "\n      ".join(slots)
+                + notes
                 + "\n    </section>"
             )
         parts = []
@@ -606,6 +677,26 @@ class DeckBuild:
             "end": min(nxt) if nxt else float("inf"),
         }
 
+    def slide_identity(self, g) -> dict:
+        """What identifies slide `g` in the sources now (timing.py's log):
+        {id, title, file, line, heading}; {} when it has no source."""
+        from .timing import heading_line, slide_nodes
+
+        if not isinstance(g, int) or not self.outline:
+            return {}
+        node = next((n for n in slide_nodes(self.outline) if n["g"] == g), None)
+        if node is None:  # a title or section page: no #timing for it
+            page = _find_node(self.outline, g)
+            return {"kind": page["kind"], "title": page.get("title")} if page else {}
+        file, line = node["src"]["file"], node["src"]["line"]
+        return {
+            "id": node.get("id"),
+            "title": node.get("title"),
+            "file": file,
+            "line": line,
+            "heading": heading_line(self.course.root, file, line),
+        }
+
     def set_work(self, g: int, state: str, note: str | None) -> dict:
         """Slide `g`'s work state ("todo", "check", "none"; `note` None
         keeps the current one) written into its source (work.py)."""
@@ -654,6 +745,17 @@ class DeckBuild:
         if out != src:
             path.write_text(out)
         return {"file": file, "line": found.line}
+
+
+def _find_node(node: dict, g: int) -> dict | None:
+    """The outline node of slide `g` (the first one, in document order)."""
+    if node.get("g") == g:
+        return node
+    for c in node.get("children") or []:
+        found = _find_node(c, g)
+        if found:
+            return found
+    return None
 
 
 def copy_tree(src: Path, dst: Path, skip: set[str] = frozenset()) -> None:  # type: ignore[assignment]

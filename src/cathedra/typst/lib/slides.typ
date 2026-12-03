@@ -274,6 +274,21 @@
 /// them on the slide with `slide-type-marks()`.
 #let slide-type(..names) = [#metadata(names.pos())<slide-type>]
 
+/// The time this slide took when it was given on `date` ("YYYY-MM-DD"):
+/// `duration` as "4m30s". Several per slide (one per time it was given);
+/// written by `cathedra timing apply` from the times recorded while
+/// presenting (ctrl-alt-T in the viewer, docs/timing.md); never shown in the
+/// deck: the outline, the speaker view's pacing and notes use it.
+#let timing(date, duration) = [#metadata((date: date, duration: duration))<timing>]
+
+/// The time to spend on this section or sub-section (`duration` as "10m",
+/// "1h30m"): right after its heading; the whole deck's at the top of the
+/// deck, before `#show:` (as its #synopsis). The speaker view says whether the talk is late against it, the
+/// slides' times (#timing, else the estimate) telling how much of the
+/// section is done; `make outline` compares it with them. Never shown in the
+/// deck. (It hides Typst's `target()`: `std.target()` is still there.)
+#let target(duration) = [#metadata((target: duration))<time-target>]
+
 /// The icons of the slide types: (Font Awesome code point, its name). A type
 /// not in here shows as its name.
 #let slide-type-icons = (
@@ -330,8 +345,8 @@
 // --------------------------------------------------------------- web parts
 /// The same source gives two outputs: `--input target=web` is the PDF behind
 /// the browser deck (widgets drawn over it), anything else is the printable PDF.
-#let target = sys.inputs.at("target", default: "print")
-#let is-web = target == "web"
+#let output-target = sys.inputs.at("target", default: "print")
+#let is-web = output-target == "web"
 /// Content for one output only.
 /// A handout (`--input handout=1`): one page per slide, its last step.
 #let is-handout = sys.inputs.at("handout", default: "0") == "1"

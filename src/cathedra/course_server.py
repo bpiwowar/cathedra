@@ -37,6 +37,7 @@ from aiohttp import web
 from .paths import Course, wip_active
 from .site import deck_ids, outlines, schedule
 from .site_pages import data_files, render_pages
+from .timing import log_path as timing_log
 
 PACKAGE = Path(__file__).resolve().parent
 
@@ -198,7 +199,11 @@ class CourseServer:
     async def pages(self) -> dict[str, str]:
         """The site's pages, by path, rendered again when a source changed."""
         t = self.newest()
-        if not self.cached or t > self.cached[0]:
+        # the recorded slide times (the index lists them) refresh the page
+        # when it is loaded, not live: they change every few seconds
+        log = timing_log(self.course)
+        stamp = max(t, log.stat().st_mtime if log.exists() else 0)
+        if not self.cached or stamp > self.cached[0]:
             sched = schedule(self.course)
             ids = deck_ids(self.course, sched, dev=self.dev)
             outs = await asyncio.to_thread(
@@ -213,7 +218,7 @@ class CourseServer:
                 site_url=self.site_url,
                 live=True,
             )
-            self.cached = (t, pages)
+            self.cached = (stamp, pages)
         return self.cached[1]
 
     async def events(self, request: web.Request) -> web.StreamResponse:
@@ -267,6 +272,8 @@ class CourseServer:
         path = request.match_info.get("path", "")
         if path == "_events":
             return await self.events(request)
+        if path == "_timing/apply" and request.method == "POST":
+            return await self.timing_apply(request)
         pages = await self.pages()
         page = path + "index.html" if not path or path.endswith("/") else path
         if page in pages:
@@ -293,6 +300,21 @@ class CourseServer:
                 if f.is_relative_to(d) and f.is_file():
                     return web.FileResponse(f)
         return web.Response(status=404, text="not found\n")
+
+    async def timing_apply(self, request: web.Request) -> web.Response:
+        """The index's "write timings": a deck's recorded slide times into
+        its sources (timing.py); the page reloads when they change."""
+        from .timing import apply, report_lines
+
+        deck = request.query.get("deck", "")
+        if deck not in self.ids():
+            return web.json_response({"error": f"no deck {deck!r}"}, status=404)
+        try:
+            reports = await asyncio.to_thread(apply, self.course, [deck])
+        except Exception as e:  # shown on the page
+            return web.json_response({"error": repr(e)}, status=500)
+        lines = report_lines(reports) or ["nothing recorded"]
+        return web.json_response({"lines": lines})
 
     async def serve_deck(
         self, request: web.Request, deck: str, prefix: str

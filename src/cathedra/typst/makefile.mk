@@ -119,7 +119,7 @@ TS       := $(CATHEDRA)
 ENGINE_DIR := $(firstword $(wildcard cathedra slide-app) cathedra)
 GEN      := lib/refs-links.json $(ENGINE_DIR)
 
-.PHONY: migrate-bib ALWAYS help update-makefile check-makefile unused-media optimize-images compute-svg-bb install-vscode open-slide images check-images setup outline outline-slides duplicates serve html build snapshots pdf handout check format convert space live-test clean migrate check-version
+.PHONY: migrate-bib ALWAYS help update-makefile check-makefile unused-media optimize-images compute-svg-bb install-vscode open-slide images check-images setup outline outline-slides duplicates timings timing-apply serve html build snapshots pdf handout check format convert space live-test clean migrate check-version
 
 # `make help`: the text below, in sections. A line at column 0 is a section
 # title, "  <target>  <description>" an entry, a deeper line its continuation.
@@ -141,6 +141,10 @@ Write and preview
   outline         deck structure, slide counts and time vs the schedule's target
   outline-slides  the same, with every slide and its file:line
   duplicates      the files #included more than once (by one deck or several)
+  timings         the slide times recorded while presenting (ctrl-alt-T in a served
+                  deck), per deck and day: timings.jsonl
+  timing-apply    write them into the slides as #timing("<day>", "4m30s")
+                  (DECKS=… to select, DATE=YYYY-MM-DD one day, DRY=1 to only say)
 
 Build the decks
   html / build    the web decks, $(OUT)/<deck>/
@@ -257,6 +261,12 @@ outline: $(GEN)
 
 outline-slides: $(GEN)
 	@$(TS) outline --slides $(DECKS)
+
+timings:
+	@$(TS) timing show
+
+timing-apply: $(GEN)
+	@$(TS) timing apply $(DECKS) $(if $(DATE),--date=$(DATE)) $(if $(DRY),--dry-run)
 
 duplicates:
 	@$(TS) outline --duplicates $(DECKS)

@@ -9,10 +9,11 @@ schedule, with slide counts and times).
 Where things come from:
 - one query on the compiled document, in document order: <page-marker>
   (every page: logical slide, kind, headings in force), <synopsis>,
-  <module-meta> and <slide-type> (lib/slides.typ). The metadata are placed
-  just before the page they belong to: a synopsis goes with the next
-  (sub)section or the title slide (deck synopsis), a module-meta with the next
-  sub-section, slide types with the next slide;
+  <module-meta>, <slide-type>, <timing> and <time-target> (lib/slides.typ),
+  and Touying's speaker notes (<pdfpc> `Note`). The metadata are placed just
+  before the page they belong to: a synopsis or a target goes with the next
+  (sub)section or the title slide (the deck's), a module-meta with the next
+  sub-section, slide types, timings and notes with the next slide;
 - source lines: a static scan of the deck file, following #include, for its
   headings, matched in order with the compiled slides (same level).
 """
@@ -38,11 +39,14 @@ SLIDE_TYPES = {
 
 # the format of an outline (outline.json): bumped when what readers rely on
 # changes, so that an outline written by older code is recomputed, not misread
-# (2: nodes carry their slide's id)
-OUTLINE_VERSION = 2
+# (2: nodes carry their slide's id; 3: slides their timings and notes)
+OUTLINE_VERSION = 3
 
 # the labels of the structure query, in document order
-SELECTOR = "selector(<page-marker>).or(<synopsis>).or(<module-meta>).or(<slide-type>)"
+SELECTOR = (
+    "selector(<page-marker>).or(<synopsis>).or(<module-meta>).or(<slide-type>)"
+    ".or(<timing>).or(<time-target>).or(<pdfpc>)"
+)
 STRUCTURE_EXPR = f"query({SELECTOR}).map(x => x.value)"
 
 _HEADING = re.compile(r"^(=+)(?:\s+(.*))?$")
@@ -353,8 +357,21 @@ def deck_structure(  # noqa: C901
     section = subsection = None
     pending_synopsis: list[str] = []
     pending_meta = None
+    # #target: the time to spend on the next (sub)section, seconds
+    pending_target: int | None = None
     pending_types: list[str] = []
+    # #timing (timing.py) and Touying's speaker notes, of the next slide
+    pending_timings: list[dict] = []
+    pending_notes: list[str] = []
     seen: set[str] = set()
+
+    def add_pending(node: dict) -> None:
+        for t in pending_timings:
+            if t not in node.setdefault("timings", []):
+                node["timings"].append(t)
+        for t in pending_notes:
+            if t not in node.setdefault("notes", []):
+                node["notes"].append(t)
 
     for x in items:
         if isinstance(x, list):
@@ -363,6 +380,18 @@ def deck_structure(  # noqa: C901
                     pending_types.append(t)
             continue
         if not isinstance(x, dict):
+            continue
+        if "t" in x:  # Touying's pdfpc data: only the notes
+            if x.get("t") == "Note" and str(x.get("v") or "").strip():
+                pending_notes.append(str(x["v"]).strip())
+            continue
+        if "date" in x and "duration" in x:
+            secs = _seconds(x["duration"])
+            if secs is not None:
+                pending_timings.append({"date": str(x["date"]), "seconds": secs})
+            continue
+        if set(x) == {"target"}:
+            pending_target = _seconds(x["target"])
             continue
         if "text" in x and "body" in x:
             pending_synopsis.append(str(x["text"]).strip())
@@ -378,7 +407,9 @@ def deck_structure(  # noqa: C901
                 for t in pending_types:
                     if t not in prev["types"]:
                         prev["types"].append(t)
+                add_pending(prev)
             pending_types = []
+            pending_timings, pending_notes = [], []
             continue
         seen.add(key)
         src = locate(x)
@@ -399,10 +430,16 @@ def deck_structure(  # noqa: C901
             if pending_synopsis:
                 outline["synopsis"] = " ".join(pending_synopsis)
             pending_synopsis = []
+            if pending_target is not None:
+                outline["target"] = pending_target
+            pending_target = None
             outline["children"].append(node)
         elif kind == "section":
             node["synopsis"] = " ".join(pending_synopsis) or None
             pending_synopsis = []
+            if pending_target is not None:
+                node["target"] = pending_target
+            pending_target = None
             outline["children"].append(node)
             section, subsection = node, None
         elif kind == "subsection":
@@ -410,15 +447,25 @@ def deck_structure(  # noqa: C901
             node["meta"] = pending_meta
             pending_synopsis = []
             pending_meta = None
+            if pending_target is not None:
+                node["target"] = pending_target
+            pending_target = None
             (section or outline)["children"].append(node)
             subsection = node
         else:
             for t in pending_types:
                 if t not in node["types"]:
                     node["types"].append(t)
+            add_pending(node)
+            # a #target inside the slide: its (sub)section's, if it has none
+            holder = subsection or section
+            if pending_target is not None and holder and "target" not in holder:
+                holder["target"] = pending_target
+            pending_target = None
             (subsection or section or outline)["children"].append(node)
             state["prev"] = node
         pending_types = []
+        pending_timings, pending_notes = [], []
 
     outline["lang"] = markers[0].get("lang") if markers else None
     details: dict = {}
@@ -461,6 +508,128 @@ def stats(node: dict) -> dict:
 
     walk(node)
     return s
+
+
+def _fmt_seconds(s: float) -> str:
+    from .timing import fmt_duration
+
+    return fmt_duration(s)
+
+
+def _seconds(d) -> int | None:
+    from .timing import parse_duration as seconds
+
+    return seconds(d)
+
+
+def is_timed(node: dict) -> bool:
+    """Whether the slide counts in the deck's time (its types)."""
+    return all(SLIDE_TYPES.get(t, {}).get("time") is not False for t in node["types"])
+
+
+def slide_time(node: dict, rate: float) -> tuple[float, bool]:
+    """The time slide `node` needs (seconds) and whether it was measured:
+    its latest #timing, else the estimate (`rate` minutes, 0 for the slide
+    types not timed). The one place a better estimate would go."""
+    timings = node.get("timings") or []
+    if timings:
+        return max(timings, key=lambda t: t["date"])["seconds"], True
+    return (rate * 60 if is_timed(node) else 0), False
+
+
+def plan(node: dict, rate: float) -> dict:
+    """The time the slides below `node` need: {seconds, measured (how many
+    of them have a #timing), slides}."""
+    out = {"seconds": 0.0, "measured": 0, "slides": 0}
+
+    def walk(n: dict) -> None:
+        if n.get("kind") == "slide":
+            secs, known = slide_time(n, rate)
+            out["seconds"] += secs
+            out["measured"] += known
+            out["slides"] += 1
+        for c in n.get("children") or []:
+            walk(c)
+
+    walk(node)
+    return out
+
+
+TARGET_TOLERANCE = 30  # seconds: targets that add up to within this agree
+
+
+def allocate(outline: dict, rate: float, deck_target: float | None = None) -> list[str]:
+    """The time budgets (#target) shared down the outline: `budget` (seconds)
+    on the deck and its (sub)sections, `plan` on its slides. At each level,
+    the parent's budget goes to the children with a #target as it says, the
+    rest to the others in proportion to their slides' times (slide_time);
+    when the children's targets do not fit in it, a warning, and the parent's
+    budget is shared in proportion between all of them. Without a budget, a
+    part takes its #target, else its slides' times. `deck_target`: the deck's
+    when it has no #target (the schedule's). -> the warnings."""
+    warnings: list[str] = []
+    need_of: dict[int, float] = {}
+
+    def need(n: dict) -> float:
+        k = id(n)
+        if k not in need_of:
+            if n.get("kind") == "slide":
+                need_of[k] = slide_time(n, rate)[0]
+            else:
+                need_of[k] = sum(need(c) for c in n.get("children") or [])
+        return need_of[k]
+
+    def share(nodes: list[dict], amount: float) -> dict[int, float]:
+        total = sum(need(c) for c in nodes)
+        return {
+            id(c): amount * need(c) / total if total else amount / max(len(nodes), 1)
+            for c in nodes
+        }
+
+    def walk(n: dict, budget: float | None, name: str) -> float:
+        """Give `n` its budget (None: its #target, else its parts') -> it."""
+        children = n.get("children") or []
+        if n.get("kind") == "slide":
+            n["plan"] = budget if budget is not None else need(n)
+            return n["plan"]
+        if budget is None:
+            budget = n.get("target")
+        if budget is None:  # what its parts take
+            n["budget"] = sum(
+                walk(c, c.get("target"), c.get("title") or "?") for c in children
+            )
+            return n["budget"]
+        given = [c for c in children if c.get("target") is not None]
+        rest = [c for c in children if c.get("target") is None]
+        left = budget - sum(c["target"] for c in given)
+        fits = left >= -TARGET_TOLERANCE and (
+            (rest and sum(need(c) for c in rest) > 0) or abs(left) <= TARGET_TOLERANCE
+        )
+        if not given or fits:
+            of = {id(c): c["target"] for c in given} | share(rest, max(left, 0))
+        else:
+            parts = ", ".join(
+                f"{c.get('title') or '?'} {_fmt_seconds(c['target'])}" for c in given
+            )
+            what = "target" if n.get("target") == budget else "share of the time"
+            warnings.append(
+                f"{name}: its parts' targets ({parts}) add up to"
+                f" {_fmt_seconds(budget - left)}"
+                + (", the others' slides have no time" if rest else "")
+                + f", not its {what} {_fmt_seconds(budget)}: that is used,"
+                " shared in proportion to the slides' times"
+            )
+            of = share(children, budget)
+        for c in children:
+            walk(c, of[id(c)], c.get("title") or "?")
+        n["budget"] = budget
+        return budget
+
+    root_target = outline.get("target")
+    if root_target is None and deck_target is not None:
+        root_target = deck_target
+    walk(outline, root_target, outline.get("title") or "the deck")
+    return warnings
 
 
 def parse_duration(d) -> int | None:
@@ -592,21 +761,34 @@ def print_duplicates(course: Course, decks: list[dict]) -> None:
     print("\n".join(out))
 
 
+def _vs_target(seconds: float, target: float) -> str:
+    gap = seconds - target
+    if abs(gap) < 30:
+        return f"  🎯 {_fmt_seconds(target)} (on target)"
+    return f"  🎯 {_fmt_seconds(target)} ({_fmt_seconds(abs(gap))} {'over' if gap > 0 else 'under'})"
+
+
 def _row(label: str, node: dict, rate: float, width: int = 64) -> str:
     s = stats(node)
-    time = s["timed"] * rate
+    p = plan(node, rate)
+    time = p["seconds"] / 60
     label = label[: width - 1] + "…" if len(label) > width else label.ljust(width)
     badges = " ".join(
         f"{SLIDE_TYPES.get(t, {}).get('icon', '•')}{n}" for t, n in s["types"].items()
     )
-    return f"{label}{s['slides']:>4}  {fmt_minutes(time):>7}  {badges}".rstrip()
+    real = f"  ⏱{p['measured']}" if p["measured"] else ""
+    if node.get("target") is not None:
+        real += _vs_target(p["seconds"], node["target"])
+    return f"{label}{s['slides']:>4}  {fmt_minutes(round(time)):>7}  {badges}{real}".rstrip()
 
 
 def print_outlines(results: list[tuple], rate: float, show_slides: bool) -> None:  # noqa: C901
     w = 64
     print(f"Deck outline (Typst) — {len(results)} deck(s), in course.yaml order")
     print(
-        f"Legend: § section · sub-section (+ its file)   right: slides, time at {rate:g} min/slide,"
+        "Legend: § section · sub-section (+ its file)   right: slides, time (each"
+        f" slide: its latest #timing, else {rate:g} min; ⏱N slides measured;"
+        " 🎯 #target),"
     )
     print(
         "        "
@@ -630,11 +812,18 @@ def print_outlines(results: list[tuple], rate: float, show_slides: bool) -> None
                 SLIDE_TYPES.get(t, {}).get("icon", "•") for t in c["types"]
             )
             title = (c.get("title") or "(untitled)")[:46]
-            print(f"{indent}{c['g']:>3}  {title:<47}{badges:<3} {loc(c)}")
+            secs, known = slide_time(c, rate)
+            real = f"  ⏱ {_fmt_seconds(secs)}" if known else ""
+            print(f"{indent}{c['g']:>3}  {title:<47}{badges:<3} {loc(c)}{real}")
 
     for deck, outline in results:
+        deck_target = parse_duration(deck.get("target"))
+        target_warnings = allocate(
+            outline, rate, deck_target * 60 if deck_target is not None else None
+        )
         s = stats(outline)
-        time = s["timed"] * rate
+        p = plan(outline, rate)
+        time = p["seconds"] / 60
         total += time
         print("\n" + "─" * (w + 16))
         print(
@@ -653,9 +842,15 @@ def print_outlines(results: list[tuple], rate: float, show_slides: bool) -> None
             if s["slides"] - s["timed"]
             else ""
         )
+        measured = f", ⏱ {p['measured']} measured" if p["measured"] else ""
         print(
-            f"  {s['timed']} slides in the linear flow ({fmt_minutes(time)}){untimed}{todo}"
+            f"  {s['timed']} slides in the linear flow ({fmt_minutes(round(time))}"
+            f"{measured}){untimed}{todo}"
         )
+        if outline.get("target") is not None:
+            print(_vs_target(p["seconds"], outline["target"]) + " (#target)")
+        for w in target_warnings:
+            print(f"  ⚠️  #target: {w}")
         target = parse_duration(deck.get("target"))
         if target is not None:
             gap = time - target
@@ -689,4 +884,4 @@ def print_outlines(results: list[tuple], rate: float, show_slides: bool) -> None
                 print(f"        + {(sub.get('src') or {}).get('file', '?')}")
                 slide_rows(sub, "          ")
     if len(results) > 1:
-        print(f"\nTotal: {fmt_minutes(total)}")
+        print(f"\nTotal: {fmt_minutes(round(total))}")

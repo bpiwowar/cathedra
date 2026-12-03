@@ -48,7 +48,12 @@
     .outline-summary { color: #555; font-size: 0.95em; line-height: 1.4; }
     .synopsis-toggle { font-size: 0.8rem; font-weight: normal; vertical-align: middle; margin-left: 1rem; cursor: pointer;
       background: none; border: 1px solid #ccc; border-radius: 4px; padding: 0.1rem 0.6rem; color: #555; }
-    @media print { details.outline > summary { display: none; } }
+    .timings { font-size: 0.8em; color: #777; margin-top: 0.3rem; }
+    .timings .written { color: #2a7a2a; }
+    .timings button { font-size: 0.9em; margin-left: 0.5rem; cursor: pointer; background: none;
+      border: 1px solid #ccc; border-radius: 4px; padding: 0 0.5rem; color: #555; }
+    .timings pre { font-size: 0.95em; margin: 0.3rem 0; white-space: pre-wrap; }
+    @media print { details.outline > summary { display: none; } .timings { display: none; } }
 {% endblock %}
   </style>
 {% block head %}{% endblock %}
@@ -67,6 +72,13 @@
 {% endif %}
 {% if lec.outline %}
       <details class="outline"><summary>{{ t.outline }}{% if lec.outline.total %} · {{ lec.outline.total }}{% endif %}</summary><ul>{{ outline_items(lec.outline.sections) }}</ul></details>
+{% endif %}
+{% if site.live and lec.recorded %}
+      <div class="timings" data-deck="{{ lec.id }}">⏱ recorded:
+        {% for r in lec.recorded %}<span class="timing-day{% if r.written %} written{% endif %}" title="{{ 'in the slides (#timing)' if r.written else 'not yet in the slides' }}">{{ r.date }} ({{ r.time }}){% if r.written %} ✓{% endif %}</span>{% if not loop.last %}, {% endif %}{% endfor %}
+        <button type="button" class="timing-apply">write timings</button>
+        <pre class="timing-report" hidden></pre>
+      </div>
 {% endif %}
 {% block lecture_extra scoped %}{% endblock %}
     </li>
@@ -96,6 +108,20 @@
 {% endif %}
 {% endblock %}
 {% if site.live %}
+  <script>
+    // live page: the recorded slide times written into the slides (timing.py)
+    document.querySelectorAll('.timings .timing-apply').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var box = b.closest('.timings'), out = box.querySelector('.timing-report');
+        b.disabled = true;
+        fetch('/_timing/apply?deck=' + encodeURIComponent(box.dataset.deck), { method: 'POST' })
+          .then(function (r) { return r.json(); })
+          .then(function (r) { out.textContent = r.error || r.lines.join('\n'); })
+          .catch(function (e) { out.textContent = String(e); })
+          .finally(function () { out.hidden = false; b.disabled = false; });
+      });
+    });
+  </script>
   <script>(function () { var boot = null;
     new EventSource('/_events').onmessage = function (e) {
       // a restarted server (another boot id) may have changed the page too

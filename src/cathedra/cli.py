@@ -408,6 +408,51 @@ def outline(
         raise typer.Exit(1)
 
 
+timing_app = typer.Typer(
+    help="Slide times recorded while presenting (ctrl-alt-T in a served deck).",
+    no_args_is_help=True,
+)
+app.add_typer(timing_app, name="timing", rich_help_panel=AUTHOR)
+
+
+@timing_app.command("apply")
+def timing_apply(
+    decks: Decks = None,  # type: ignore[assignment]
+    date: Annotated[
+        Optional[str], typer.Option("--date", help="only that day (YYYY-MM-DD)")
+    ] = None,
+    dry_run: Annotated[
+        bool, typer.Option("--dry-run", "-n", help="say what, write nothing")
+    ] = False,
+) -> None:
+    """Write the recorded times into the slides, as #timing("<day>", "4m30s")."""
+    from .timing import apply, report_lines, valid_date
+
+    if not valid_date(date):
+        raise typer.BadParameter("--date: YYYY-MM-DD")
+    ids = [course().resolve_deck(d).stem for d in decks] if decks else None
+    reports = apply(course(), ids, date, dry_run)
+    if not reports:
+        print("timings.jsonl: nothing recorded for these decks")
+    for line in report_lines(reports, dry_run):
+        print(line)
+    if any(r.skipped for r in reports):
+        raise typer.Exit(1)
+
+
+@timing_app.command("show")
+def timing_show() -> None:
+    """The days recorded per deck, and their total time."""
+    from .timing import fmt_duration, log_path, read_log, totals
+
+    c = course()
+    t = totals(read_log(log_path(c)))
+    if not t:
+        print(f"{c.rel(log_path(c))}: nothing recorded")
+    for (deck, day), secs in sorted(t.items()):
+        print(f"{deck:<16} {day}  {fmt_duration(secs)}")
+
+
 @app.command("open-slide", context_settings=PASS, rich_help_panel=AUTHOR)
 def open_slide(ctx: typer.Context) -> None:
     """FILE LINE: move the running deck(s) to the slide of that line."""

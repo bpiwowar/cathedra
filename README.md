@@ -162,6 +162,8 @@ without the rebuilt bundle. Releases: a GitHub release publishes the wheels
   part of a formula or text, moved with shift-M
 - [Interactive widgets](docs/widgets.md): React components in a slide
 - [The viewer](docs/viewer.md): keys, structure browser, live reload, editing
+- [Slide times, targets and the speaker view](docs/timing.md): recording
+  while presenting (ctrl-alt-T), `#timing`, `#target`, late or not, notes
 - [Building and checking](docs/building.md): make targets and options, PDFs, outline,
   compiling without cathedra
 - [Upgrading a course](docs/upgrading.md): API versions, `make migrate`;

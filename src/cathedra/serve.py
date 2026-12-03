@@ -12,6 +12,9 @@ and `built` (around each rebuild: the viewer's spinner), `errors`,
 - POST /option {overflow}: Touying's overflow check on or off (shift-O),
   then a full rebuild;
 - GET /goto?file=<path>&line=<n>: move the open decks to that slide;
+- GET /timing: answers, so the viewer knows it can record slide times
+  (ctrl-alt-T); POST /timing {session, events: [{ev, g?, f?}]}: appended
+  to the course's timings.jsonl (timing.py);
 - everything else: the files of out/<deck>/ (no caching).
 
 Files are watched with watchfiles: a change to a .typ file, or to any file
@@ -32,7 +35,7 @@ from pathlib import Path
 from aiohttp import web
 from watchfiles import awatch
 
-from . import images, sync
+from . import images, sync, timing
 from .build import DeckBuild, warn
 from .paths import DOCS, TYPST, Course, wip_active, wip_gate
 
@@ -136,6 +139,43 @@ class DevServer:
         self.send({"type": "option", "overflow": on})
         asyncio.create_task(self.rebuild())
         return web.json_response({"overflow": on})
+
+    async def timing_probe(self, request: web.Request) -> web.Response:
+        return web.json_response({"ok": True, "deck": self.deck.id})
+
+    async def timing(self, request: web.Request) -> web.Response:
+        """The viewer's slide-time events, appended to the log with what
+        identifies their slide now (timing.py)."""
+        try:
+            body = json.loads(await request.text())
+            session = str(body["session"])[:64]
+            events = body["events"]
+            if not isinstance(events, list):
+                raise ValueError("events: a list")
+        except Exception as e:
+            return web.json_response({"error": str(e)}, status=400)
+        t = timing.now()
+        records = []
+        for e in events[:100]:
+            if not isinstance(e, dict) or e.get("ev") not in ("show", "tick", "stop"):
+                continue
+            r = {"t": t, "deck": self.deck.id, "session": session, "ev": e["ev"]}
+            if e["ev"] == "show":
+                g = e.get("g")
+                r["g"] = g
+                if isinstance(e.get("f"), int):
+                    r["f"] = e["f"]
+                r.update(self.deck.slide_identity(g))
+                r["version"] = self.deck.version
+            records.append(r)
+        try:
+            await asyncio.to_thread(
+                timing.append, timing.log_path(self.course), records
+            )
+        except OSError as e:
+            warn(f"timing: {e}")
+            return web.json_response({"error": str(e)}, status=500)
+        return web.json_response({"ok": True, "n": len(records)})
 
     async def goto(self, request: web.Request) -> web.Response:
         file = request.query.get("file", "")
@@ -268,6 +308,8 @@ async def _serve(server: DevServer, port: int | None, socket: str | None) -> Non
     app.router.add_post("/work", server.work)
     app.router.add_post("/option", server.option)
     app.router.add_get("/goto", server.goto)
+    app.router.add_get("/timing", server.timing_probe)
+    app.router.add_post("/timing", server.timing)
     app.router.add_get("/{path:.*}", server.static)
     runner = web.AppRunner(app, handle_signals=False, shutdown_timeout=0.5)
     await runner.setup()

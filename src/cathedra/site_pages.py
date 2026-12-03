@@ -46,7 +46,7 @@ import yaml
 from jinja2 import ChoiceLoader, Environment, FileSystemLoader, PrefixLoader
 from markupsafe import Markup, escape
 
-from .outline import fmt_minutes, stats
+from .outline import fmt_minutes, plan
 
 BUILTIN = Path(__file__).resolve().parent / "site_templates"
 
@@ -173,11 +173,16 @@ def _number(v) -> bool:
 
 
 def lecture_views(
-    course, sched: dict, outline_of: dict, dev: bool, decks: str
+    course, sched: dict, outline_of: dict, dev: bool, decks: str, live: bool = False
 ) -> list[dict]:
     """The lectures the site lists, each a copy of its schedule entry plus
-    `deck`, `url`, `pdf_url`, `synopsis`, `outline` (paths from the root)."""
+    `deck`, `url`, `pdf_url`, `synopsis`, `outline` (paths from the root);
+    on a live page, `recorded`: the days slide times were recorded for the
+    deck ([{date, time, written}], timing.py)."""
     from .site import entries, is_deck
+    from .timing import fmt_duration, log_path, read_log, recorded_days, written_days
+
+    records = read_log(log_path(course)) if live else []
 
     default_rate = (
         sched.get("timePerSlide") if _number(sched.get("timePerSlide")) else 2
@@ -190,7 +195,7 @@ def lecture_views(
         for c in node.get("children") or []:
             if c["kind"] not in ("section", "subsection"):
                 continue
-            m = stats(c)["timed"] * rate if show_time else 0
+            m = round(plan(c, rate)["seconds"] / 60) if show_time else 0
             out.append(
                 {
                     "kind": c["kind"],
@@ -227,8 +232,16 @@ def lecture_views(
             )
             its = items(root, rate, v["url"] if v["deck"] else None)
             if its:
-                m = stats(root)["timed"] * rate if show_time else 0
+                m = round(plan(root, rate)["seconds"] / 60) if show_time else 0
                 v["outline"] = {"total": fmt_minutes(m) if m else None, "sections": its}
+        v["recorded"] = None
+        if live and v["deck"]:
+            days = recorded_days(records, lec["id"])
+            done = written_days(root) if root else set()
+            v["recorded"] = [
+                {"date": d, "time": fmt_duration(secs), "written": d in done}
+                for d, secs in days.items()
+            ] or None
         views.append(v)
     return views
 
@@ -283,7 +296,7 @@ def render_pages(
     strings = {**STRINGS["en"], **STRINGS.get(lang, {}), **(sched.get("index") or {})}
     env = environment(sched)
     base = {
-        "lectures": lecture_views(course, sched, outline_of, dev, decks),
+        "lectures": lecture_views(course, sched, outline_of, dev, decks, live),
         "schedule": sched if dev else strip_dev(sched),
         "data": load_data(sched, dev),
         "site": {

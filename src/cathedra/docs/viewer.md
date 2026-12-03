@@ -19,6 +19,8 @@
 | **H** | this help (dev server); `/` searches it, the API index lists every function |
 | **shift-H** | back to the course index |
 | **C**, **B** | chalkboard: notes on the slide, blackboard |
+| **S** | speaker view: next slide, clock, late or not against the `#target`s, notes, a *record time* button (see [slide times](timing.md#speaker-view-s)) |
+| **ctrl-alt-T** | record the time spent on each slide, on or off (served decks only; a small clock bottom right while on; see [slide times](timing.md)) |
 | **?** | Reveal's list of keys |
 
 ## Overflowing slides (O)
