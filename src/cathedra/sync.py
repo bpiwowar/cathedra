@@ -375,7 +375,10 @@ def fetch_new(bib: str, src: pathlib.Path, missing: set[str]) -> int:
         main(bib, use_zotero=True)
     # the figures taken from Zotero since (their sources)
     known = load_sources()
-    if any(k not in known for k in figure_items(src)):
+    if any(
+        k not in known or (known[k] and "zotero" not in known[k])
+        for k in figure_items(src)
+    ):
         sync_sources(src)
     return added
 
@@ -443,7 +446,8 @@ def figure_items(src: pathlib.Path) -> set[str]:
 
 def sync_sources(src: pathlib.Path, refresh: bool = False) -> int:
     """lib/zotero-sources.json (gitignored, user specific as lib/zotero.json):
-    Zotero item key -> {title, author, year, url}, the source of each figure
+    Zotero item key -> {zotero, title, author, year, url}, the source of
+    each figure
     taken from Zotero (`#img(origin: "zotero://…")`), read by `#img` for the
     deck's list of sources; null: not found (looked up again with
     --refresh). Looks up, in the running Zotero, the keys of the sources (src)
@@ -451,7 +455,10 @@ def sync_sources(src: pathlib.Path, refresh: bool = False) -> int:
     known = load_sources()
     found = 0
     for key in sorted(figure_items(src)):
-        if key in known and (known[key] or not refresh):
+        if key in known and (
+            # (found before cathedra kept the Zotero link: looked up again)
+            (known[key] and "zotero" in known[key]) or (not known[key] and not refresh)
+        ):
             continue
         known[key] = zotero.item_source(key)
         found += known[key] is not None

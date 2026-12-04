@@ -125,7 +125,7 @@ def test_sync_sources(tmp_path, monkeypatch):
     def item_source(key):
         calls.append(key)
         return (
-            {"title": "T", "author": "Doe", "year": "2020", "url": None}
+            {"zotero": None, "title": "T", "author": "Doe", "year": "2020", "url": None}
             if key == "AAAA1111"
             else None
         )
@@ -134,7 +134,13 @@ def test_sync_sources(tmp_path, monkeypatch):
     assert sync.sync_sources(src) == 1
     data = json.loads((tmp_path / "lib/zotero-sources.json").read_text())
     assert data == {
-        "AAAA1111": {"title": "T", "author": "Doe", "year": "2020", "url": None},
+        "AAAA1111": {
+            "zotero": None,
+            "title": "T",
+            "author": "Doe",
+            "year": "2020",
+            "url": None,
+        },
         "EEEE5555": None,
     }
     # known: not looked up again, unless --refresh (the missing ones)
@@ -195,3 +201,62 @@ def test_bad_date(course, course_dir):
     comp = DeckCompiler(course, deck).compile()
     assert not comp.ok
     assert "YYYY-MM-DD" in str(comp.diagnostics)
+
+
+def test_web_mark_says_what_and_links(course, course_dir):
+    """On the web, each source of a page has the boxes of its images (none:
+    the slide); a Zotero figure is a publication, linked to its Zotero item
+    in dev, else to its URL."""
+    deck = _deck(
+        course_dir,
+        {
+            "AAAA1111": {
+                "zotero": "zotero://select/library/items/PPPP0000",
+                "title": "A Zotero Paper",
+                "author": "Roe & Moe",
+                "year": "2021",
+                "url": "https://doi.org/10.1234/zzz",
+            }
+        },
+    )
+    links = {}
+    for dev in ("0", "1"):
+        comp = DeckCompiler(
+            course, deck, inputs={"target": "web", "dev": dev}
+        ).compile()
+        assert comp.ok, comp.diagnostics
+        got = {
+            s["title"] or s["url"]: s
+            for w in comp.query("<interactive>")
+            if w["id"] == "sources"
+            for s in w["props"]["sources"]
+        }
+        assert got["A Made-Up Course"]["boxes"] == []  # #source: the slide
+        ((x, y, w, h),) = got["A Zotero Paper"]["boxes"]  # its image
+        assert w > 0 and h > 0
+        assert got["A Zotero Paper"]["cite"] and not got["A Made-Up Course"]["cite"]
+        links[dev] = got["A Zotero Paper"]["link"]
+    assert links == {
+        "0": "https://doi.org/10.1234/zzz",
+        "1": "zotero://select/library/items/PPPP0000",
+    }
+
+
+def test_sources_slide_with_nested_images(course, course_dir):
+    """An image inside components (#frame, #cols) still makes the list of
+    sources appear, in a PDF and in a handout."""
+    _deck(course_dir)
+    deck = course_dir / "lectures/demo/nested.typ"
+    deck.write_text(
+        '#import "/common/course.typ": *\n'
+        "#show: course-theme.with(config-info(title: [Nested]))\n"
+        "= Part\n=== A slide\n"
+        "#frame[#cols[Text][\n"
+        '  #img(path("pixel.png"), origin: "https://example.org/nested.png")\n'
+        "]]\n"
+    )
+    for handout in ("0", "1"):
+        comp = DeckCompiler(course, deck, inputs={"handout": handout}).compile()
+        assert comp.ok, comp.diagnostics
+        titles = [h["body"].get("text") for h in comp.query("heading", None)]
+        assert "Sources" in titles, titles

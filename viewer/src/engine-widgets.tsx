@@ -16,10 +16,19 @@ export function SvgObject({ svg }: { svg: string }) {
 // The ⓒ of a page with sources (`sources-mark()` in the template's footer:
 // `#source(…)`, `#img(…, origin:)`): a click lists them, with their links.
 type Source = { title?: string | null; author?: string | null; year?: string | null; url?: string | null;
-  date?: string | null; archive?: string | null };
+  date?: string | null; archive?: string | null;
+  // a publication, and its link as #reference's (the Zotero item in dev)
+  cite?: boolean; link?: string | null;
+  // the images it is the source of, on the page (slide units); none: the slide
+  boxes?: [number, number, number, number][] };
+
+// a link: a new tab for the web, the app for zotero://
+const ext = (url: string) => (url.startsWith("zotero:") ? {} : { target: "_blank", rel: "noopener" });
 // The mark itself is drawn on the page: this is a clickable area over it.
 export function Sources({ sources }: { sources: Source[] }) {
   const [open, setOpen] = React.useState(false);
+  // the entry under the mouse: its images highlighted
+  const [hover, setHover] = React.useState<number | null>(null);
   const button = React.useRef<HTMLSpanElement>(null);
   React.useEffect(() => {
     if (!open) return;
@@ -38,6 +47,8 @@ export function Sources({ sources }: { sources: Source[] }) {
     return () => { window.removeEventListener("keydown", key, true); window.removeEventListener("mousedown", click, true); };
   }, [open]);
   const at = button.current?.getBoundingClientRect();
+  const section = button.current?.closest("section[data-g]") as HTMLElement | null;
+  const blue = "rgba(42, 118, 221, ";
   return (
     <>
       {/* not a <button>: the browser's own button look would cover the mark */}
@@ -62,22 +73,47 @@ export function Sources({ sources }: { sources: Source[] }) {
             font: "14px/1.4 system-ui, sans-serif", color: "#222", textAlign: "left" }}>
           <div style={{ fontWeight: 600, marginBottom: 4 }}>{t("sources.title")}</div>
           <ul style={{ margin: 0, paddingLeft: "1.2em" }}>
-            {sources.map((s, i) => (
-              <li key={i} style={{ margin: "3px 0" }}>
-                {s.title && <i>{s.title}</i>}
-                {[s.author, s.year].filter(Boolean).map((x) => (s.title ? ", " : "") + x).join("")}
-                {s.url && <> <a href={s.url} target="_blank" rel="noopener" style={{ color: "#2a76dd", wordBreak: "break-all" }}>
-                  {s.url.replace(/^https?:\/\/(www\.)?/, "")}</a></>}
-                {(s.date || s.archive) && <span style={{ color: "#787878" }}> (
-                  {s.date && t("sources.accessed", { date: s.date })}
-                  {s.date && s.archive && ", "}
-                  {s.archive && <a href={s.archive} target="_blank" rel="noopener" style={{ color: "#2a76dd" }}>{t("sources.archive")}</a>})
-                </span>}
-              </li>
-            ))}
+            {sources.map((s, i) => {
+              const n = s.boxes?.length ?? 0;
+              return (
+                <li key={i} style={{ margin: "3px 0", borderRadius: 3, background: hover === i && n ? blue + "0.08)" : undefined }}
+                  onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
+                  {/* what it is the source of */}
+                  <span style={{ color: "#787878", fontSize: "85%", marginRight: 6 }}>
+                    {n ? t(n > 1 ? "sources.images" : "sources.image", { n }) : t("sources.slide")}
+                  </span>
+                  {s.cite && <a href={s.link ?? s.url ?? undefined} {...(s.link ? ext(s.link) : {})}
+                    title={s.link?.startsWith("zotero:") ? "Zotero" : undefined}
+                    style={{ textDecoration: "none", marginRight: 4 }}>📰</a>}
+                  {s.title && <i>{s.title}</i>}
+                  {[s.author, s.year].filter(Boolean).map((x) => (s.title ? ", " : "") + x).join("")}
+                  {s.url && <> <a href={s.url} {...ext(s.url)} style={{ color: "#2a76dd", wordBreak: "break-all" }}>
+                    {s.url.replace(/^https?:\/\/(www\.)?/, "")}</a></>}
+                  {(s.date || s.archive) && <span style={{ color: "#787878" }}> (
+                    {s.date && t("sources.accessed", { date: s.date })}
+                    {s.date && s.archive && ", "}
+                    {s.archive && <a href={s.archive} {...ext(s.archive)} style={{ color: "#2a76dd" }}>{t("sources.archive")}</a>})
+                  </span>}
+                </li>
+              );
+            })}
           </ul>
         </div>,
         document.body,
+      )}
+      {/* the images of the sources, on the slide: outlined while the list is
+          open, highlighted for the entry under the mouse */}
+      {open && section && createPortal(
+        <>
+          {sources.flatMap((s, i) => (s.boxes ?? []).map(([x, y, w, h], j) => (
+            <div key={`${i}-${j}`} className="cathedra-source-box"
+              style={{ position: "absolute", left: x - 2, top: y - 2, width: w + 4, height: h + 4, zIndex: 20,
+                pointerEvents: "none", boxSizing: "border-box", borderRadius: 3,
+                border: hover === i ? `2px solid ${blue}0.9)` : `1.5px dashed ${blue}0.5)`,
+                background: hover === i ? blue + "0.12)" : undefined }} />
+          )))}
+        </>,
+        section,
       )}
     </>
   );

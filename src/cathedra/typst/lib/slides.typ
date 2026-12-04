@@ -11,6 +11,7 @@
 #import "@preview/touying:0.8.0": *
 #import "@preview/cetz:0.5.3"
 #import "figures.typ": *
+#import "hints.typ": content-hints, holds-hinted
 #import "morph.typ": morph
 
 /// The engine's API version (VERSION, docs/upgrading.md): templates check it
@@ -45,7 +46,7 @@
 ///   sources of the figures taken from Zotero (`#img(origin:
 ///   "zotero://…/items/<KEY>…")`), user specific as lib/zotero.json
 ///   (lib/zotero-sources.json, `cathedra sync --zotero`)
-#let course-data = state("cathedra-course-data", (ref-links: (:), ref-ids: (:), ref-titles: (:), widget-shots: (:), zotero-sources: (:)))
+#let course-data = state("cathedra-course-data", (ref-links: (:), ref-ids: (:), ref-titles: (:), ref-zotero: (:), widget-shots: (:), zotero-sources: (:)))
 #let course-setup(ref-links: (:), image-cache: none, widget-shots: (:), zotero-sources: (:)) = {
   // identifier (canonical, `_canonical`) → bib key, for `#reference("doi://…")`
   let ref-ids = (:)
@@ -58,10 +59,17 @@
     let t = l.at("title", default: "")
     if t != "" { ref-titles.insert(t, key) }
   }
+  // Zotero item link → bib key, for a figure taken from a Zotero item
+  let ref-zotero = (:)
+  for (key, l) in ref-links {
+    let z = l.at("zotero", default: none)
+    if z != none { ref-zotero.insert(z, key) }
+  }
   course-data.update((
     ref-links: ref-links,
     ref-ids: ref-ids,
     ref-titles: ref-titles,
+    ref-zotero: ref-zotero,
     widget-shots: widget-shots,
     zotero-sources: zotero-sources,
   ))
@@ -486,6 +494,8 @@
   if _has-jump(body) {
     metadata((kind: "touying-fn-wrapper-raw", fn: frame, args: arguments(body), cathedra-frame: true))
   } else {
+    // (the body is drawn in a `layout`: what it holds, for the appendix)
+    content-hints(body)
     frame(body)
   }
 }
@@ -885,14 +895,16 @@
   )
 }
 
-/// The author's work marks are shown: `#todo`, `#to-check` (the note and
-/// the slide type) and the 👀 of a reference not in the bibliography. Off
+/// The author's work marks are shown: `#todo`, `#to-check` (the slide type;
+/// the note on the web only) and the 👀 of a reference not in the
+/// bibliography (on the web only). Off
 /// with `--input todo=0`, what the students get (the production site and
 /// its PDFs): see docs/building.md, "What the students get".
 #let show-work = sys.inputs.at("todo", default: "1") != "0"
 
-// The note of `#todo` / `#to-check`: the slide gets the type `kind`; a
-// note in the top-right corner (web: the `todo-note` widget, hidden by M).
+// The note of `#todo` / `#to-check`: the slide gets the type `kind`; on
+// the web, a note in the top-right corner (the `todo-note` widget, hidden by
+// M); in print (PDF, handout), no note: the type only (`make outline`, W).
 // Compiled with `--input todo=0` (what the students get: the production
 // site, its PDFs), nothing at all: no note, no type.
 #let _work-note(kind, icon, color, fill, note) = {
@@ -905,21 +917,14 @@
       height: 1.2em,
       props: (note: plain(note), kind: kind),
     ))
-  } else {
-    place(top + right, dy: -1.2em, float: false, box(
-      fill: fill,
-      stroke: 0.8pt + color,
-      radius: 3pt,
-      inset: 0.3em,
-      text(size: 0.5em, fill: color)[#icon #note],
-    ))
   }
 }
 
 /// Work in progress: a note on what is left to do (optional). Marks
-/// the slide `todo`; drawn as a red note in the top-right corner, unless
-/// compiled with `--input todo=0` (a PDF for the students). On the web the
-/// note is an HTML widget (`todo-note`), so M can hide it during the talk.
+/// the slide `todo` (nothing with `--input todo=0`, what the students get);
+/// on the web, a red note in the top-right corner (an HTML widget,
+/// `todo-note`, so M can hide it during the talk); none in a PDF or a
+/// handout.
 #let todo(..note) = {
   let n = note.pos().at(0, default: [work in progress])
   _work-note("todo", "🚧", rgb("#cc0000"), rgb("#fff0f0"), n)
@@ -1052,8 +1057,11 @@
         // to check (`generated`: the .bib's ids are known)
         if x.key == none and generated and show-work {
           slide-type("check")
-          h(0.4em)
-          text(style: "normal", fill: rgb("#a35a00"))[👀 not in the bibliography]
+          // the note on the web only (not in a PDF or a handout)
+          if is-web {
+            h(0.4em)
+            text(style: "normal", fill: rgb("#a35a00"))[👀 not in the bibliography]
+          }
         }
       })
     }
@@ -1144,13 +1152,19 @@
 
 /// A source with what Zotero knows filled in (the fields given win), in a
 /// `context`: (title, author, year, url, date, archive: the Wayback
-/// Machine's copy, key: what tells sources apart).
+/// Machine's copy, zotero: the Zotero item's link (local), bib: its entry in
+/// the .bib (a label) if there, cite: a publication (from Zotero), key: what
+/// tells sources apart).
 #let _source-resolve(s) = {
-  let z = if s.zotero != none { course-data.get().zotero-sources.at(s.zotero, default: none) }
+  let data = course-data.get()
+  let z = if s.zotero != none { data.zotero-sources.at(s.zotero, default: none) }
   let z = if type(z) == dictionary { z } else { (:) }
   let pick(k) = if s.at(k) != none { s.at(k) } else { z.at(k, default: none) }
   let r = (title: pick("title"), author: pick("author"), url: pick("url"), year: z.at("year", default: none), date: s.date)
   r.archive = wayback-url(r.url, date: r.date)
+  r.zotero = z.at("zotero", default: none)
+  r.bib = if r.zotero != none and r.zotero in data.ref-zotero { label(data.ref-zotero.at(r.zotero)) }
+  r.cite = s.zotero != none
   // not known (plain `typst compile`, Zotero not synced)
   if r.title == none and r.author == none and r.url == none { r.title = "Zotero item " + s.zotero }
   r.key = if r.url != none { "url:" + r.url } else if s.zotero != none { "zotero:" + s.zotero } else {
@@ -1163,6 +1177,19 @@
 /// date it was seen and its archived copy. In a `context` (the language).
 #let _source-line(r) = {
   let fr = text.lang == "fr"
+  // a publication in the .bib: as `#reference` shows it (its links: the
+  // Zotero item in dev, else the DOI / URL)
+  if r.bib != none {
+    text(fill: ref-color, _ref-line((key: r.bib, url: ref-url(r.bib), shown: none)))
+    return
+  }
+  // a publication from Zotero: the same icon and links
+  if r.cite {
+    let to = if dev and r.zotero != none { r.zotero } else { r.url }
+    let icon = text(fill: ref-color, fa(0xf1ea, solid: false))
+    if to != none { link(to, icon) } else { icon }
+    h(0.3em)
+  }
   let parts = ()
   if r.title != none { parts.push(emph(if type(r.title) == str { r.title } else { r.title })) }
   if r.author != none { parts.push(if type(r.author) == array { r.author.join(", ") } else { r.author }) }
@@ -1243,6 +1270,11 @@
     let r = _source-resolve(m.value)
     if rs.all(x => x.key != r.key) { rs.push(r) }
   }
+  // the images of the page's sources (web: `#img`'s corners), in order
+  let corners = query(<source-box>).filter(m => m.value.page == p).map(m => m.value)
+  let tls = corners.filter(c => c.which == "tl")
+  let brs = corners.filter(c => c.which == "br")
+  let boxes = tls.zip(brs).map(((a, b)) => (key: _source-resolve(a.src).key, box: (a.x, a.y, b.x - a.x, b.y - a.y)))
   h(gap)
   // in the colour of the text around it (the header's), not of links
   let mark = text(fill: text.fill, symbol)
@@ -1256,14 +1288,22 @@
         width: size.width + 0.3em,
         height: size.height + 0.3em,
         snapshot: false,
-        props: (sources: rs.map(r => (
-          title: _src-text(r.title),
-          author: _src-text(r.author),
-          year: _src-text(r.year),
-          url: r.url,
-          date: r.date,
-          archive: r.archive,
-        ))),
+        props: (sources: rs.map(r => {
+          (
+            title: _src-text(r.title),
+            author: _src-text(r.author),
+            year: _src-text(r.year),
+            url: r.url,
+            // a publication: its link as `#reference`'s (Zotero in dev)
+            cite: r.cite or r.bib != none,
+            link: if r.bib != none { ref-url(r.bib) } else if dev and r.zotero != none { r.zotero } else { r.url },
+            date: r.date,
+            archive: r.archive,
+            // what it is the source of: its images on the page (slide units),
+            // none: the slide (`#source`)
+            boxes: boxes.filter(x => x.key == r.key).map(x => x.box),
+          )
+        })),
       ))
       mark
     })
@@ -1301,17 +1341,6 @@
   }
 }
 
-/// Whether `c` holds a metadata labelled `lbl` (outside a `context`).
-#let _holds(c, lbl) = {
-  if type(c) != content { return false }
-  if c.func() == metadata { return c.at("label", default: none) == lbl }
-  if c.has("children") { return c.children.any(x => _holds(x, lbl)) }
-  if c.has("child") and _holds(c.child, lbl) { return true }
-  if c.has("body") and type(c.body) == content and _holds(c.body, lbl) { return true }
-  // the "in detail" groups (#details) keep their body in their metadata
-  false
-}
-
 /// The appendix of references and sources (the template adds it after the
 /// deck): a section `title`, then a slide listing the references and one
 /// listing the sources, each item with the slides it is on; a list is left
@@ -1325,8 +1354,8 @@
   sources-title: [Sources],
   fr: false,
 ) = {
-  let refs = _holds(body, <reference-src>)
-  let srcs = _holds(body, <source>)
+  let refs = holds-hinted(body, <reference-src>)
+  let srcs = holds-hinted(body, <source>)
   if not refs and not srcs { return }
   show: appendix
   [= #title]
@@ -1591,6 +1620,21 @@
     }))
   }
   if origin != none and dev { body = link(origin, body) }
+  // on the web, the image's corners: the ⓒ list of the page highlights it
+  if src != none and is-web {
+    let corner(which) = context [#metadata((
+        which: which,
+        src: src,
+        page: here().page(),
+        x: here().position().x / 1pt,
+        y: here().position().y / 1pt,
+      ))<source-box>]
+    body = box({
+      place(top + left, corner("tl"))
+      body
+      place(bottom + right, corner("br"))
+    })
+  }
   if center { align(std.center, body) } else { body }
   }
 }
@@ -2290,6 +2334,7 @@
     ..shapes-d.map(s => (s.at("step", default: 1), s.at("until", default: none))).flatten(),
     _last-step((body,) + shapes-d.map(s => s.at("body", default: none))),
   )
+  content-hints(body)
   layout(avail => {
   // the image's size, as laid out here
   let size = measure(body, width: avail.width)

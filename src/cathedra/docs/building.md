@@ -238,8 +238,8 @@ times, author tools — stays out of the **production site** (`make site`,
 
 | | dev server, `make html` | `make pdf` / `handout` | dev site (`site-dev`, `deploy-dev`, `site-pdf-dev`) | production site (`site`, `deploy`, `site-pdf`) |
 |---|---|---|---|---|
-| `#todo`, `#to-check`: note, slide type, frame, badge | yes (**M** hides) | yes | yes | **no** |
-| 👀 *not in the bibliography* after a reference | yes | yes | yes | **no** |
+| `#todo`, `#to-check`: note, slide type, frame, badge | yes (**M** hides) | slide type only (no note) | the web: yes; PDFs: slide type only | **no** |
+| 👀 *not in the bibliography* after a reference | yes | no | the web: yes; PDFs: no | **no** |
 | `dev: true` lectures and list entries (schedule, data) | – | – | yes | **no** |
 | outline times on the index | – | – | yes | **no** (`timing:` changes both) |
 | author tools (**E** opens the sources, Zotero links) | dev server, `DEV=1` | no | no | no |

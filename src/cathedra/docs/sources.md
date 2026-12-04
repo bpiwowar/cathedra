@@ -53,7 +53,14 @@ yourself at <https://web.archive.org/save> when you take something from it.
 - **ⓒ at the top right**, after the slide types (`sources-mark()`,
   called by the template's header), on the
   pages that have a source: on the web, a click lists them with their links
-  (Esc closes); in the PDF, it links to the first one in the list of sources.
+  (Esc closes), each saying what it is the source of (*image*, or *slide*
+  for a `#source`); with the list open, the images are outlined, and the one
+  of the entry under the mouse is highlighted. In the PDF, the ⓒ links to
+  the first one in the list of sources.
+- A figure from Zotero is a publication: it has the newspaper icon of
+  `#reference`, with the same links (the Zotero item in the dev server, else
+  its DOI / URL), and when its item is in the .bib, the lists show the .bib's
+  full reference.
 - **The appendix** (`sources-appendix`, added by the template after the
   deck, before the ["in detail"](details.md) slides): a section *References
   and sources* with a slide listing every `#reference` of the deck and one
@@ -62,8 +69,10 @@ yourself at <https://web.archive.org/save> when you take something from it.
   slides it is on, linked. They are `allow-breaks` slides: as many pages as
   needed.
 
-A list is there when the deck's body has a `#reference` (a source) outside
-a `context`: one written only inside a `context` (an `#at-step` figure…) is
+A list is there when the deck has a `#reference` (a source): the template
+looks for them in the deck's content, including in the engine's components
+(`#frame` and the other blocks, `#cols`, `#overlay`, `fig-fit`); one written
+only inside a `context` or a step function (`#at-step`, `step-figure`) is
 listed, but does not by itself make the list appear.
 
 ## Figures from Zotero
@@ -74,8 +83,9 @@ Zotero links of the references (`lib/zotero.json`), it is local to your
 library, so it is not in the sources: `cathedra sync --zotero` (the
 course's `ZOTERO` option, run by `make`; the dev server as you write)
 looks up the items of the figures' origins and keeps them in
-`lib/zotero-sources.json` (gitignored): item key → `{title, author, year,
-url}`, or `null` when not found (looked up again with `--refresh`;
+`lib/zotero-sources.json` (gitignored): item key → `{zotero, title, author,
+year, url}` (`zotero`: the item's link, which also finds its .bib entry), or
+`null` when not found (looked up again with `--refresh`;
 the slide is then marked `check`). The course's `common/course.typ` reads
 it (`zotero-sources: json("/lib/zotero-sources.json")`, see
 [setting up a course](course.md#commoncoursetyp)).

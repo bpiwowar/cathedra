@@ -1,3 +1,4 @@
+#import "hints.typ": content-hints
 // Figure vocabulary: coloured vectors and matrices, for figures drawn in
 // Typst — plain layout or CeTZ (`content(…, cells(…))`).
 //
@@ -39,7 +40,7 @@
 // aspect ratio kept; at most `max` (100%: never enlarged). In a block of
 // height 1fr, a figure takes what the rest of the slide leaves
 // (`step-figure`, lib/slides.typ).
-#let fig-fit(body, max: 150%) = layout(size => {
+#let fig-fit(body, max: 150%) = content-hints(body) + layout(size => {
   // an unbounded height: a measuring pass (Touying's overflow check), where
   // a scale would only lay the figure out again at a size never shown
   if size.height.pt() == float.inf { return body }

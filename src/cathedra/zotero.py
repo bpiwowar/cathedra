@@ -206,9 +206,9 @@ def _authors(creators: list[dict]) -> str | None:
 def item_source(key: str) -> dict | None:
     """What a figure taken from Zotero (`zotero://open-pdf/…/items/<key>`,
     an attachment, or an item) cites: its (parent) item's title, authors,
-    year and link (its DOI, else its URL, else its arXiv page). None: not
-    found in any local library."""
-    for _scope, _id, path in libraries():
+    year, link (its DOI, else its URL, else its arXiv page) and its Zotero
+    link (`zotero://select/…`, local). None: not found in any local library."""
+    for scope, id_, path in libraries():
         item = _json(f"{path}/items/{key}", format="json")
         data = item.get("data", item) if isinstance(item, dict) else None
         if not data:
@@ -225,6 +225,9 @@ def item_source(key: str) -> dict | None:
             or (f"https://arxiv.org/abs/{arxiv[1]}" if arxiv else None)
         )
         return {
+            "zotero": select_url(f"{scope}:{id_}/{data['key']}")
+            if data.get("key")
+            else None,
             "title": data.get("title") or None,
             "author": _authors(data.get("creators") or []),
             "year": year[0] if year else None,

@@ -49,10 +49,11 @@ skip them.
 #todo("Motivate by history (librarians)")
 ```
 
-Marks the slide `todo`: a red note in the top-right corner and, on the web, a
+Marks the slide `todo`: on the web, a red note in the top-right corner and a
 red frame. **M** hides and shows the markers (remembered; `?todo=0` /
-`?todo=1` in the URL). For a PDF without them, compile with
-`--input todo=0` (the production site and its PDFs are: see
+`?todo=1` in the URL). A PDF or a handout has no note (the slide keeps its
+type, for `make outline` and **W**); with `--input todo=0`, not even the
+type (the production site and its PDFs: see
 [what the students get](building.md#what-the-students-get)). The note is
 optional (*work in progress* by default).
 **W** lists the slides marked `todo` or `check`, to go to or edit; in the

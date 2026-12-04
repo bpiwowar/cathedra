@@ -21,7 +21,11 @@ to in `.slide-app-version` (missing = 1); `make migrate` brings it up to date
   `lib/zotero-sources.json` (gitignored), given to `course-setup` as
   `zotero-sources:` by the course's `common/course.typ`. A source's `date:`
   (when the page was seen) is shown, with a link to the page's copy in the
-  Wayback Machine nearest to that date (`wayback-url`).
+  Wayback Machine nearest to that date (`wayback-url`). On the web, the ©
+  list says what each source is for (its images are outlined, the one under
+  the mouse highlighted); a figure from Zotero is a publication, linked as
+  `#reference` is (the Zotero item in dev, else its DOI / URL; its .bib
+  entry in the lists when there).
 - Slide times (docs/timing.md):
   - **ctrl-alt-T**, in a deck served by cathedra, records the time each slide
     is on screen into the course's `timings.jsonl` (append-only, locked);
@@ -68,6 +72,8 @@ to in `.slide-app-version` (missing = 1); `make migrate` brings it up to date
 
 ### Changed
 
+- The `#todo` / `#to-check` notes and the 👀 *not in the bibliography* are
+  drawn on the web only: a PDF or a handout keeps the slide types alone.
 - `target` (lib/slides.typ), the output's name (`--input target=…`), is now
   `output-target`: `#target(…)` is the time target.
 
