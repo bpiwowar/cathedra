@@ -30,9 +30,11 @@
       let sub = utils.current-heading(level: 2)
       if sub != none [ #sym.space.thin › #sub.body]
     }
-    // the slide's types (`#slide-type`), top right
+    // the slide's types (`#slide-type`), then the page's sources (#source,
+    // #img with an origin: ⓒ), top right
     h(1fr)
     slide-type-marks()
+    sources-mark()
   }
   let footer(self) = {
     set text(size: 0.5em, fill: muted)
@@ -246,6 +248,15 @@
       ..args,
     )
     body
+    // the references (#reference) and sources (#source, #img) of the deck,
+    // with their slides
+    sources-appendix(
+      body,
+      title: if fr [Références et sources] else [References and sources],
+      references-title: if fr [Références] else [References],
+      sources-title: if fr [Sources] else [Sources],
+      fr: fr,
+    )
     // the "in detail" slides (#details), in an appendix
     details-appendix(collect-details(body), title: details-title)
   }

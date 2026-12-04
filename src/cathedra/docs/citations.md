@@ -169,3 +169,9 @@ clipboard.addText(out.join(", "), "text/unicode");
 clipboard.copy();
 return `[Copy references] ${out.length} copied`;
 ```
+
+## The deck's references
+
+Every `#reference` of a deck is listed again at its end, with the slides it
+is cited on (the appendix *References and sources*, see
+[sources](sources.md)).

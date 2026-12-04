@@ -19,7 +19,7 @@ through the SVG exported next to it.
 #img(path("images/plot.svg"), vh: 50%)                 // half the page's height
 ```
 
-`#img(path, width: auto, height: auto, vh: none, vw: none, zoom: 1, center: false, origin: none, filename: none, resize: none)`
+`#img(path, width: auto, height: auto, vh: none, vw: none, zoom: 1, center: false, origin: none, filename: none, resize: none, source: auto)`
 
 - **path**: `path("…")`, relative to the file that calls `#img`. A plain
   string would be resolved relative to `lib/slides.typ`, where `img` is
@@ -37,6 +37,9 @@ through the SVG exported next to it.
 - **center**: centred horizontally.
 - **origin**: where the image comes from (a URL, e.g. a Zotero PDF
   annotation); in the dev server, the image is a link to it.
+- **source**: where the image comes from, for the deck's list of
+  sources and the ⓒ of the slide: `auto` (the origin's), `none`, a URL, or
+  `(title:, author:, url:, date:)`; see [sources](sources.md).
 
 ## SVG parts in steps
 

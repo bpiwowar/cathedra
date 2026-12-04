@@ -107,6 +107,11 @@ const en: Table = {
   "zotero.help": "↑↓ or 1–9 select · ⏎ open · Esc close",
   "zotero.figure": "figure",
   "zotero.reference": "reference",
+  // the ⓒ of a page (#source, #img with an origin)
+  "sources.title": "Sources",
+  "sources.button": "Where this slide's material comes from",
+  "sources.accessed": "accessed {date}",
+  "sources.archive": "archived",
   // picker
   "picker.help": "↑↓ or 1–9 select · ⏎ go · Esc close",
   // dev server
@@ -214,6 +219,10 @@ const fr: Table = {
   "zotero.help": "↑↓ ou 1–9 choisir · ⏎ ouvrir · Échap fermer",
   "zotero.figure": "figure",
   "zotero.reference": "référence",
+  "sources.title": "Sources",
+  "sources.button": "D’où vient le contenu de cette diapositive",
+  "sources.accessed": "consulté le {date}",
+  "sources.archive": "archive",
   "picker.help": "↑↓ ou 1–9 choisir · ⏎ aller · Échap fermer",
   "dev.disconnected": "Serveur perdu — reconnexion…",
   "dev.reconnected": "Reconnecté au serveur",

@@ -135,6 +135,7 @@ class Course:
     # written empty when missing, so that a deck compiles before the tools ran
     DATA_FILES = (
         "lib/refs-links.json",
+        "lib/zotero-sources.json",
         ".cache/widgets/manifest.json",
     )
 

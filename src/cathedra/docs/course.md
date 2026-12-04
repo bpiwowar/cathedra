@@ -61,6 +61,7 @@ What every deck and module imports (`#import "/common/course.typ": *`):
 #let course-data = if generated {
   (
     ref-links: json("/lib/refs-links.json"),
+    zotero-sources: json("/lib/zotero-sources.json"),
     widget-shots: json("/.cache/widgets/manifest.json"),
   )
 } else { (:) }
@@ -78,7 +79,9 @@ What every deck and module imports (`#import "/common/course.typ": *`):
 The engine and the template read no file of the course: `common/course.typ`
 reads what the tools generate and gives it to the template (`data:`), which
 passes it on to the engine (`course-setup` in `lib/slides.typ`): the
-reference links (`lib/refs-links.json`, `cathedra sync`) and the
+reference links (`lib/refs-links.json`, `cathedra sync`), the sources
+of the figures taken from Zotero (`lib/zotero-sources.json`, `cathedra
+sync --zotero`, see [sources](sources.md)) and the
 widgets' pictures for print (`.cache/widgets/manifest.json`, `make
 snapshots`). These files are gitignored and optional: the course reads them
 only when cathedra compiles (`generated`, true with `--input
@@ -88,7 +91,8 @@ from the files git keeps (see [building](building.md#without-cathedra)).
 
 With the `ZOTERO` option, `cathedra sync` also keeps `lib/zotero.json`, the
 author's own Zotero items (see [citations](citations.md)): gitignore it too
-(`lib/` as a whole, or `lib/refs-links.json` and `lib/zotero.json`).
+(`lib/` as a whole, or `lib/refs-links.json`, `lib/zotero.json` and
+`lib/zotero-sources.json`).
 
 Everything `slides.typ` defines (and Touying's `#pause`, `#only`…) comes
 along. See [templates](templates.md) for the options.

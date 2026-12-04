@@ -102,6 +102,7 @@ to leave the slide title out of the sidebar. Inside a template,
 | `#hand[…]` | a take-home remark |
 | `#quote(block: true, attribution: [Salton, 1971])[…]` | a quoted passage (Typst's own `quote`); `attribution: <key>` cites a bibliography entry |
 | `#reference(<key>)` | see [citations](citations.md) |
+| `#source(title: […], author: "…", url: "…")` | where the slide's material comes from: ⓒ in the footer, listed at the end, see [sources](sources.md) |
 | `#interactive("id", …)` | a live web component, see [widgets](widgets.md) |
 | `#mark("kl", …)`, `#annot("kl", step: 2)[…]` | a framed part of a formula or text with a label, see [annotations](annotations.md) |
 | `#subhead[…]`, `#subhead(level: 2)[…]` | a heading inside a slide |

@@ -7,7 +7,8 @@
 run from the course directory. Writes lib/refs-links.json (generated,
 gitignored): bib key -> {zotero, doi, url, ids}, read by `#reference` (its
 link: the Zotero item in dev builds, else the DOI, else the URL; `ids`: the
-entry's identifiers, so that `#reference("doi://…")` finds it).
+entry's identifiers, so that `#reference("doi://…")` finds it); and
+lib/zotero-sources.json (an empty one without --zotero).
 
 A reference is cited by its bib key or by a portable identifier: a DOI
 (`doi://10.…`, `10.…`, `https://doi.org/…`), an arXiv id or link, a URL.
@@ -20,6 +21,10 @@ With --zotero (the course's ZOTERO option), the local Zotero app:
 - the dev links to the Zotero items, user specific, are kept in
   lib/zotero.json (gitignored): bib key -> ref (`user:ID/KEY`), found from
   the entries' identifiers; null: not found (looked up again with --refresh).
+- the sources of the figures taken from Zotero (`#img(origin:
+  "zotero://…/items/KEY…")`): lib/zotero-sources.json (gitignored, the same
+  way): item key -> {title, author, year, url}, for the decks' lists of
+  sources (`sync_sources`).
 
 --migrate moves the slide-app `zotero = {…}` fields of the .bib into
 lib/zotero.json, and drops the `file = {…}` fields (local paths).
@@ -368,6 +373,10 @@ def fetch_new(bib: str, src: pathlib.Path, missing: set[str]) -> int:
     if added:
         save_cache(items)
         main(bib, use_zotero=True)
+    # the figures taken from Zotero since (their sources)
+    known = load_sources()
+    if any(k not in known for k in figure_items(src)):
+        sync_sources(src)
     return added
 
 
@@ -410,6 +419,49 @@ def annotate(bib: str, src: pathlib.Path) -> int:
     return count
 
 
+# ------------------------------------------------------- figure sources
+SOURCES = pathlib.Path("lib/zotero-sources.json")
+# a Zotero link in the sources (`#img(…, origin: "zotero://open-pdf/…")`)
+ZOTERO_LINK = re.compile(r"zotero://[^\"\s]*?/items/(\w+)")
+
+
+def load_sources() -> dict[str, dict | None]:
+    try:
+        return json.loads(SOURCES.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def figure_items(src: pathlib.Path) -> set[str]:
+    """The Zotero item keys of the figures' origins in the sources."""
+    return {
+        k
+        for f in sorted(src.rglob("*.typ"))
+        for k in ZOTERO_LINK.findall(f.read_text(errors="replace"))
+    }
+
+
+def sync_sources(src: pathlib.Path, refresh: bool = False) -> int:
+    """lib/zotero-sources.json (gitignored, user specific as lib/zotero.json):
+    Zotero item key -> {title, author, year, url}, the source of each figure
+    taken from Zotero (`#img(origin: "zotero://…")`), read by `#img` for the
+    deck's list of sources; null: not found (looked up again with
+    --refresh). Looks up, in the running Zotero, the keys of the sources (src)
+    not known yet. Returns the number found."""
+    known = load_sources()
+    found = 0
+    for key in sorted(figure_items(src)):
+        if key in known and (known[key] or not refresh):
+            continue
+        known[key] = zotero.item_source(key)
+        found += known[key] is not None
+        if known[key] is None:
+            print(f"figure source not in Zotero: {key}", file=sys.stderr)
+    SOURCES.parent.mkdir(exist_ok=True)
+    SOURCES.write_text(json.dumps(dict(sorted(known.items())), indent=0))
+    return found
+
+
 # -------------------------------------------------------------------- main
 def main(
     bib: str,
@@ -440,6 +492,10 @@ def main(
             text = pathlib.Path(bib).read_text()
         link_items(text, items, refresh)
         save_cache(items)
+        if src:
+            sync_sources(pathlib.Path(src), refresh)
+    if not (here / SOURCES).exists():
+        (here / SOURCES).write_text("{}\n")
     links = {}
     for key, chunk in entries(text):
         ref = items.get(key) if use_zotero else None

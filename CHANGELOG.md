@@ -10,6 +10,18 @@ to in `.slide-app-version` (missing = 1); `make migrate` brings it up to date
 
 ### Added
 
+- Sources (docs/sources.md): `#source(title:, author:, url:)` and
+  `#img(…, source:)` (by default the `origin`'s: its URL, or the Zotero item
+  of the annotation) say where a slide's material comes from. The academic
+  template shows a ⓒ at the top right of a page with sources (`sources-mark`:
+  on the web a list of them, in print a link to the list) and adds an
+  appendix *References and sources* (`sources-appendix`): every `#reference`
+  and every source of the deck, once, with the slides it is on.
+  `cathedra sync --zotero` keeps the figures' Zotero items in
+  `lib/zotero-sources.json` (gitignored), given to `course-setup` as
+  `zotero-sources:` by the course's `common/course.typ`. A source's `date:`
+  (when the page was seen) is shown, with a link to the page's copy in the
+  Wayback Machine nearest to that date (`wayback-url`).
 - Slide times (docs/timing.md):
   - **ctrl-alt-T**, in a deck served by cathedra, records the time each slide
     is on screen into the course's `timings.jsonl` (append-only, locked);

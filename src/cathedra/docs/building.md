@@ -263,6 +263,7 @@ generated files that only improve the PDFs:
 | Generated (gitignored) | Without it |
 |---|---|
 | `lib/refs-links.json` (`make setup`) | the icon of `#reference` has no link |
+| `lib/zotero-sources.json` (`make setup`, `ZOTERO`) | a figure from Zotero is listed as "Zotero item KEY" in the deck's sources |
 | `.cache/widgets/` (`make snapshots`) | a widget shows its `fallback`, or a dashed frame |
 
 The course reads them only when cathedra compiles (`generated` in

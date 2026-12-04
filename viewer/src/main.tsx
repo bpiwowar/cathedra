@@ -16,7 +16,7 @@ import { initMorph, morphUpdate } from "./morph";
 import { devEvent, editWork, errorWhere, initExtras, showErrors, TypstError } from "./extras";
 import { t } from "./i18n";
 import { building, showLoading } from "./toasts";
-import { SvgObject } from "./engine-widgets";
+import { Sources, SvgObject } from "./engine-widgets";
 import { loadSvgManifest, mountSvgPage, unmountSvgPage } from "./svg-pages";
 import { initTiming, isReceiver } from "./timing";
 import { initSpeaker } from "./speaker";
@@ -33,6 +33,8 @@ const widgets: Record<string, Widget> = {
   "todo-note": { component: TodoNote },
   // #svg-object(…): an SVG with its links, hover and scripts (engine-widgets.tsx)
   "svg-object": { component: SvgObject },
+  // the ⓒ of a page with sources (sources-mark, lib/slides.typ)
+  sources: { component: Sources },
 };
 
 // kind: "todo" (red, 🚧) or "check" (#to-check: amber, 👀)

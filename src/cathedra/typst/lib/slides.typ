@@ -41,8 +41,12 @@
 ///   pictures for print (.cache/widgets/manifest.json, `cathedra snapshots`)
 /// (`image-cache`, API 3, is accepted and ignored: fetched images are files of
 /// the course since API 4, docs/images.md)
-#let course-data = state("cathedra-course-data", (ref-links: (:), ref-ids: (:), ref-titles: (:), widget-shots: (:)))
-#let course-setup(ref-links: (:), image-cache: none, widget-shots: (:)) = {
+/// - zotero-sources: Zotero item key → {title, author, year, url}, the
+///   sources of the figures taken from Zotero (`#img(origin:
+///   "zotero://…/items/<KEY>…")`), user specific as lib/zotero.json
+///   (lib/zotero-sources.json, `cathedra sync --zotero`)
+#let course-data = state("cathedra-course-data", (ref-links: (:), ref-ids: (:), ref-titles: (:), widget-shots: (:), zotero-sources: (:)))
+#let course-setup(ref-links: (:), image-cache: none, widget-shots: (:), zotero-sources: (:)) = {
   // identifier (canonical, `_canonical`) → bib key, for `#reference("doi://…")`
   let ref-ids = (:)
   for (key, l) in ref-links {
@@ -54,7 +58,13 @@
     let t = l.at("title", default: "")
     if t != "" { ref-titles.insert(t, key) }
   }
-  course-data.update((ref-links: ref-links, ref-ids: ref-ids, ref-titles: ref-titles, widget-shots: widget-shots))
+  course-data.update((
+    ref-links: ref-links,
+    ref-ids: ref-ids,
+    ref-titles: ref-titles,
+    widget-shots: widget-shots,
+    zotero-sources: zotero-sources,
+  ))
 }
 
 /// Whether cathedra compiles this (`--input cathedra=1`; the former
@@ -999,42 +1009,336 @@
   if m != none { m.captures.at(0) } else { text.trim() }
 }
 
-#let reference(..keys) = block(above: 0.9em, text(size: 0.55em, fill: ref-color, style: "italic", context {
-  let data = course-data.get()
+/// A reference of `#reference` resolved, in a `context`: (key: the bib key
+/// as a label, or none when the .bib lacks it; url: the link of the icon;
+/// shown: the text shown without a key; raw: the parsed string).
+#let _ref-resolve(k, data) = {
+  let r = if type(k) == label { (key: str(k), ident: none, raw: none, text: "") } else { _parse(k) }
+  // the bib key: given (cited as is without the course's data, as
+  // `<key>`: plain `typst compile`), else by identifier, else by title
+  let key = if r.key != none {
+    if not generated or r.key in data.ref-links { label(r.key) }
+  } else if r.ident != none and r.ident in data.ref-ids {
+    label(data.ref-ids.at(r.ident))
+  } else if r.text != "" {
+    let t = _norm-title(_title-part(r.text))
+    if t in data.ref-titles { label(data.ref-titles.at(t)) }
+  }
+  if key != none { return (key: key, url: ref-url(key), shown: none, raw: r) }
+  // not in the .bib: the text (else the identifier), linked
+  let url = if r.raw != none { _ident-url(r.raw) }
+  let shown = if r.text != "" { r.text } else if r.raw != none { r.raw } else { "<" + r.key + ">" }
+  (key: none, url: url, shown: shown, raw: r)
+}
+
+/// One resolved reference, as `#reference` shows it (icon, full citation).
+#let _ref-line(x) = {
   let icon = text(style: "normal", fill: ref-color, fa(0xf1ea, solid: false))
-  for k in keys.pos() {
-    let r = if type(k) == label { (key: str(k), ident: none, raw: none, text: "") } else { _parse(k) }
-    // the bib key: given (cited as is without the course's data, as
-    // `<key>`: plain `typst compile`), else by identifier, else by title
-    let key = if r.key != none {
-      if not generated or r.key in data.ref-links { label(r.key) }
-    } else if r.ident != none and r.ident in data.ref-ids {
-      label(data.ref-ids.at(r.ident))
-    } else if r.text != "" {
-      let t = _norm-title(_title-part(r.text))
-      if t in data.ref-titles { label(data.ref-titles.at(t)) }
+  if x.url != none { link(x.url, icon) } else { icon }
+  h(0.3em)
+  if x.key != none { cite(x.key, form: "full") } else if x.url != none { link(x.url, x.shown) } else { x.shown }
+}
+
+#let reference(..keys) = {
+  // what the deck's list of references collects (`references-list`):
+  // outside the `context`, so that the template sees it in the deck's body
+  [#metadata(keys.pos())<reference-src>]
+  block(above: 0.9em, text(size: 0.55em, fill: ref-color, style: "italic", context {
+    let data = course-data.get()
+    for k in keys.pos() {
+      let x = _ref-resolve(k, data)
+      block(above: 0.25em, below: 0.25em, {
+        _ref-line(x)
+        // to check (`generated`: the .bib's ids are known)
+        if x.key == none and generated and show-work {
+          slide-type("check")
+          h(0.4em)
+          text(style: "normal", fill: rgb("#a35a00"))[👀 not in the bibliography]
+        }
+      })
     }
-    block(above: 0.25em, below: 0.25em, if key != none {
-      let url = ref-url(key)
-      if url != none { link(url, icon) } else { icon }
-      h(0.3em)
-      cite(key, form: "full")
-    } else {
-      // not in the .bib: the text (else the identifier), linked
-      let url = if r.raw != none { _ident-url(r.raw) }
-      let shown = if r.text != "" { r.text } else if r.raw != none { r.raw } else { "<" + r.key + ">" }
-      if url != none { link(url, icon) } else { icon }
-      h(0.3em)
-      if url != none { link(url, shown) } else { shown }
-      // to check (`generated`: the .bib's ids are known)
-      if generated and show-work {
-        slide-type("check")
-        h(0.4em)
-        text(style: "normal", fill: rgb("#a35a00"))[👀 not in the bibliography]
-      }
+  }))
+}
+
+// ---------------------------------------------------------------- sources
+// Where a slide's material comes from (a figure taken from a paper, a deck,
+// a web site): `#source(title:, author:, url:)`, and `#img` with an
+// `origin` (a web site, a Zotero annotation) or a `source:`. The footer of
+// the template shows a ⓒ on the pages that have some (`sources-mark`): on
+// the web it opens their list, in print it links to the deck's list of
+// sources, an appendix (`sources-appendix`) with the slides of each.
+
+/// The Zotero item key of a `zotero://…/items/<KEY>…` link, else none.
+#let _zotero-key(url) = if type(url) == str {
+  let m = url.match(regex("^zotero://[^?#]*/items/(\w+)"))
+  if m != none { m.captures.at(0) }
+}
+
+/// A date as "YYYY-MM-DD" (a string so written, or a datetime).
+#let _iso-date(who, d) = if d == none { none } else if type(d) == datetime {
+  d.display("[year]-[month]-[day]")
+} else if type(d) == str and d.match(regex("^\d{4}-\d{2}-\d{2}$")) != none { d } else {
+  panic(who + ": the date is \"YYYY-MM-DD\" or a datetime, not " + repr(d))
+}
+
+#let _source-value(who, title: none, author: none, url: none, date: none, zotero: none) = {
+  if title == none and author == none and url == none and zotero == none {
+    panic(who + ": a source needs a title, an author or a url")
+  }
+  if url != none and type(url) != str { panic(who + ": the source's url is a string, not " + repr(url)) }
+  (title: title, author: author, url: url, date: _iso-date(who, date), zotero: zotero)
+}
+
+/// The Wayback Machine's copy of a web page: the snapshot nearest to
+/// `date` ("YYYY-MM-DD"; none: the latest). None for a link that lasts (a
+/// DOI, arXiv) or that is not a web page.
+#let wayback-url(url, date: none) = if type(url) == str and url.match(regex("^https?://")) != none and (
+  url.match(regex("^https?://((dx\.)?doi\.org|(www\.|export\.)?arxiv\.org|web\.archive\.org)/")) == none
+) {
+  "https://web.archive.org/web/" + if date != none { date.replace("-", "") + "/" } else { "" } + url
+}
+
+/// The source of the slide's material: `#source(title: [Deep Learning
+/// course], author: "J. Doe", url: "https://…", date: "2026-12-04")`, at
+/// least a title, an author or a url. Shows nothing where it is: the ⓒ of
+/// the page and the deck's list of sources show it. A web page's link comes
+/// with its copy in the Wayback Machine, as it was on `date`.
+/// -> content
+#let source(
+  /// -> str | content | none
+  title: none,
+  /// A string, content or an array of them. -> str | content | array | none
+  author: none,
+  /// -> str | none
+  url: none,
+  /// When the page was seen ("YYYY-MM-DD" or a datetime): shown, and the
+  /// date of its Wayback Machine copy. -> str | datetime | none
+  date: none,
+) = [#metadata(_source-value("source", title: title, author: author, url: url, date: date))<source>]
+
+/// The source of an `#img`: from its `origin` (a web page's URL, a Zotero
+/// item) and its `source:` (auto: the origin's; none: no source; a URL; or
+/// `(title:, author:, url:, date:)`, whose fields win over the origin's).
+#let _img-source(origin, source) = {
+  if source == none { return none }
+  let base = if type(origin) != str { (:) } else if origin.starts-with("zotero://") {
+    (zotero: _zotero-key(origin))
+  } else if origin.match(regex("^https?://")) != none { (url: origin) } else { (:) }
+  if source == auto { return if base == (:) { none } else { _source-value("img", ..base) } }
+  let source = if type(source) == str { (url: source) } else { source }
+  if type(source) != dictionary {
+    panic("img: source is auto, none, a URL or (title: …, author: …, url: …, date: …), not " + repr(source))
+  }
+  for k in source.keys() {
+    if k not in ("title", "author", "url", "date") {
+      panic("img: a source has a title, an author, a url and a date, not " + k)
+    }
+  }
+  _source-value("img", ..base, ..source)
+}
+
+/// Plain text (the web's list of sources).
+#let _src-text(x) = if x == none { none } else if type(x) == str { x } else if type(x) == array {
+  x.map(_src-text).join(", ")
+} else if type(x) in (int, float) { str(x) } else { plain(x).trim() }
+
+/// A source with what Zotero knows filled in (the fields given win), in a
+/// `context`: (title, author, year, url, date, archive: the Wayback
+/// Machine's copy, key: what tells sources apart).
+#let _source-resolve(s) = {
+  let z = if s.zotero != none { course-data.get().zotero-sources.at(s.zotero, default: none) }
+  let z = if type(z) == dictionary { z } else { (:) }
+  let pick(k) = if s.at(k) != none { s.at(k) } else { z.at(k, default: none) }
+  let r = (title: pick("title"), author: pick("author"), url: pick("url"), year: z.at("year", default: none), date: s.date)
+  r.archive = wayback-url(r.url, date: r.date)
+  // not known (plain `typst compile`, Zotero not synced)
+  if r.title == none and r.author == none and r.url == none { r.title = "Zotero item " + s.zotero }
+  r.key = if r.url != none { "url:" + r.url } else if s.zotero != none { "zotero:" + s.zotero } else {
+    "text:" + _src-text(r.title) + "|" + _src-text(r.author)
+  }
+  r
+}
+
+/// A source's line: title (in italics), author(s), year, the link, the
+/// date it was seen and its archived copy. In a `context` (the language).
+#let _source-line(r) = {
+  let fr = text.lang == "fr"
+  let parts = ()
+  if r.title != none { parts.push(emph(if type(r.title) == str { r.title } else { r.title })) }
+  if r.author != none { parts.push(if type(r.author) == array { r.author.join(", ") } else { r.author }) }
+  if r.year != none { parts.push(str(r.year)) }
+  parts.join(", ")
+  if r.url != none {
+    if parts != () { h(0.4em) }
+    let shown = r.url.replace(regex("^https?://(www\.)?"), "")
+    if shown.clusters().len() > 60 { shown = shown.clusters().slice(0, 57).join() + "…" }
+    link(r.url, text(size: 0.85em, shown))
+  }
+  if r.date != none or r.archive != none {
+    let bits = ()
+    if r.date != none { bits.push(if fr [consulté le #r.date] else [accessed #r.date]) }
+    if r.archive != none { bits.push(link(r.archive, if fr [archive] else [archived])) }
+    text(size: 0.85em, fill: muted)[ (#bits.join[, ])]
+  }
+}
+
+/// The slides where something is, linked: `slides 3, 12`.
+#let _slide-links(slides, fr: false) = {
+  let ns = slides.map(((n, loc)) => link(loc, str(n)))
+  let word = if slides.len() > 1 { if fr { "diapositives" } else { "slides" } } else { if fr { "diapositive" } else { "slide" } }
+  text(fill: muted)[#word #ns.join(", ")]
+}
+
+/// The logical slide of a location.
+#let _slide-at(loc) = utils.slide-counter.at(loc).first()
+
+/// In a `context`: the deck's sources, each once, in order: (r: the
+/// resolved source, slides: ((number, location), …)).
+#let deck-sources() = {
+  let out = (:)
+  for m in query(<source>) {
+    let r = _source-resolve(m.value)
+    let n = _slide-at(m.location())
+    let e = out.at(r.key, default: (r: r, slides: ()))
+    if e.slides.all(x => x.first() != n) { e.slides.push((n, m.location())) }
+    out.insert(r.key, e)
+  }
+  out.values()
+}
+
+/// In a `context`: the deck's references (`#reference`), each once, in
+/// order: (x: as `_ref-resolve`, slides: ((number, location), …)).
+#let deck-references() = {
+  let data = course-data.get()
+  let out = (:)
+  for m in query(<reference-src>) {
+    let n = _slide-at(m.location())
+    for k in m.value {
+      let x = _ref-resolve(k, data)
+      let id = if x.key != none { "key:" + str(x.key) } else { "text:" + x.shown }
+      let e = out.at(id, default: (x: x, slides: ()))
+      if e.slides.all(y => y.first() != n) { e.slides.push((n, m.location())) }
+      out.insert(id, e)
+    }
+  }
+  out.values()
+}
+
+#let _source-label(key) = label("cathedra-source:" + key)
+
+/// The ⓒ of a page with sources (the template's header calls it): on the
+/// web, a button listing them (the `sources` widget); in print, a link to
+/// the first one in the deck's list. Nothing on a page without any.
+#let sources-mark(
+  /// The mark. -> str | content
+  symbol: "©",
+  /// The space before it (nothing on a page without sources). -> length
+  gap: 0.4em,
+) = context {
+  let p = here().page()
+  let ms = query(<source>).filter(m => m.location().page() == p)
+  if ms == () { return }
+  let rs = ()
+  for m in ms {
+    let r = _source-resolve(m.value)
+    if rs.all(x => x.key != r.key) { rs.push(r) }
+  }
+  h(gap)
+  // in the colour of the text around it (the header's), not of links
+  let mark = text(fill: text.fill, symbol)
+  if is-web {
+    // the mark is drawn on the page, as in print (it lines up with the text
+    // around it); the `sources` widget is a clickable area over it
+    let size = measure(mark)
+    box({
+      place(top + left, dx: -0.15em, dy: -0.15em, interactive(
+        "sources",
+        width: size.width + 0.3em,
+        height: size.height + 0.3em,
+        snapshot: false,
+        props: (sources: rs.map(r => (
+          title: _src-text(r.title),
+          author: _src-text(r.author),
+          year: _src-text(r.year),
+          url: r.url,
+          date: r.date,
+          archive: r.archive,
+        ))),
+      ))
+      mark
+    })
+  } else {
+    let target = _source-label(rs.first().key)
+    if query(target) != () { link(target, mark) } else { mark }
+  }
+}
+
+/// The deck's list of sources, each with the slides it is on (an
+/// `allow-breaks` slide's content).
+#let sources-list(fr: false) = context {
+  set text(size: 0.65em)
+  set par(justify: false)
+  for e in deck-sources() {
+    block(above: 0.45em, below: 0.45em, {
+      [#metadata(none)#_source-label(e.r.key)]
+      _source-line(e.r)
+      h(0.6em)
+      _slide-links(e.slides, fr: fr)
     })
   }
-}))
+}
+
+/// The deck's list of references (`#reference`), each with its slides.
+#let references-list(fr: false) = context {
+  set text(size: 0.65em)
+  set par(justify: false)
+  for e in deck-references() {
+    block(above: 0.45em, below: 0.45em, {
+      text(fill: ref-color, _ref-line(e.x))
+      h(0.6em)
+      _slide-links(e.slides, fr: fr)
+    })
+  }
+}
+
+/// Whether `c` holds a metadata labelled `lbl` (outside a `context`).
+#let _holds(c, lbl) = {
+  if type(c) != content { return false }
+  if c.func() == metadata { return c.at("label", default: none) == lbl }
+  if c.has("children") { return c.children.any(x => _holds(x, lbl)) }
+  if c.has("child") and _holds(c.child, lbl) { return true }
+  if c.has("body") and type(c.body) == content and _holds(c.body, lbl) { return true }
+  // the "in detail" groups (#details) keep their body in their metadata
+  false
+}
+
+/// The appendix of references and sources (the template adds it after the
+/// deck): a section `title`, then a slide listing the references and one
+/// listing the sources, each item with the slides it is on; a list is left
+/// out when the deck's body has none (seen outside a `context`: a
+/// `#reference` or `#img` written inside one is listed, but alone does not
+/// make the list appear).
+#let sources-appendix(
+  body,
+  title: [References],
+  references-title: [References],
+  sources-title: [Sources],
+  fr: false,
+) = {
+  let refs = _holds(body, <reference-src>)
+  let srcs = _holds(body, <source>)
+  if not refs and not srcs { return }
+  show: appendix
+  [= #title]
+  if refs {
+    [=== #references-title]
+    allow-breaks(references-list(fr: fr))
+  }
+  if srcs {
+    [=== #sources-title]
+    allow-breaks(sources-list(fr: fr))
+  }
+}
 
 /// One caption per step, in the same place. Named, one per step name:
 /// `#step-captions(sa: […], ffn: […])`; or in order, the i-th (from 0) on step
@@ -1230,7 +1534,21 @@
   /// The size cap of the copy `cathedra images` fetches (`"800x"`); ignored
   /// by `#img` itself. -> str | none
   resize: none,
-) = context {
+  /// Where the image comes from, for the deck's list of sources (ⓒ): auto
+  /// (the `origin`'s: its URL, or the Zotero item), none (not listed), a
+  /// URL, or `(title: …, author: …, url: …)` (at least one; they win over
+  /// what the origin gives). -> auto | none | str | dictionary
+  source: auto,
+) = {
+  // outside the `context`: the template sees it in the deck's body
+  let src = _img-source(origin, source)
+  if src != none [#metadata(src)<source>]
+  context {
+  // a Zotero item looked up in vain (`cathedra sync --zotero`)
+  if src != none and src.zotero != none and generated and show-work {
+    let zs = course-data.get().zotero-sources
+    if src.zotero in zs and zs.at(src.zotero) == none { slide-type("check") }
+  }
   // `vh` alone (no `vw` / `width`) or `vw` alone (no `vh` / `height`): that
   // size, the other side following the image's proportions, and the whole
   // image scaled down if it is wider than the space available (never cropped)
@@ -1274,6 +1592,7 @@
   }
   if origin != none and dev { body = link(origin, body) }
   if center { align(std.center, body) } else { body }
+  }
 }
 
 /// An SVG image whose parts appear or disappear in steps (slide-app's

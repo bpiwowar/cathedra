@@ -185,3 +185,49 @@ def find_title(title: str, year: str | None, norm) -> str | None:
     if len(mine) == 1:
         return mine[0]
     return found[0][1] if len(found) == 1 else None
+
+
+def _authors(creators: list[dict]) -> str | None:
+    """`Doe`, `Doe & Lee`, `Doe, Lee & Kim`, `Doe et al.`: the authors (else
+    the editors…), by last name."""
+    names = [
+        c.get("lastName") or c.get("name") or ""
+        for c in creators
+        if c.get("creatorType") == "author"
+    ] or [c.get("lastName") or c.get("name") or "" for c in creators]
+    names = [n for n in names if n]
+    if not names:
+        return None
+    if len(names) > 3:
+        return f"{names[0]} et al."
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " & " + names[-1]
+
+
+def item_source(key: str) -> dict | None:
+    """What a figure taken from Zotero (`zotero://open-pdf/…/items/<key>`,
+    an attachment, or an item) cites: its (parent) item's title, authors,
+    year and link (its DOI, else its URL, else its arXiv page). None: not
+    found in any local library."""
+    for _scope, _id, path in libraries():
+        item = _json(f"{path}/items/{key}", format="json")
+        data = item.get("data", item) if isinstance(item, dict) else None
+        if not data:
+            continue
+        if data.get("parentItem"):
+            parent = _json(f"{path}/items/{data['parentItem']}", format="json")
+            data = parent.get("data", parent) if isinstance(parent, dict) else data
+        year = re.search(r"\d{4}", data.get("date") or "")
+        arxiv = re.search(r"(?im)^arXiv:\s*(\S+)", data.get("extra") or "")
+        url = (
+            f"https://doi.org/{data['DOI']}"
+            if data.get("DOI")
+            else data.get("url")
+            or (f"https://arxiv.org/abs/{arxiv[1]}" if arxiv else None)
+        )
+        return {
+            "title": data.get("title") or None,
+            "author": _authors(data.get("creators") or []),
+            "year": year[0] if year else None,
+            "url": url,
+        }
+    return None
